@@ -18,8 +18,8 @@ page rather than a photo pasted onto it.
 | Constant | `HERO_PLATE` |
 | File | `web/public/landing/hero-plate.jpg` |
 | Size | 2400 × 1600, landscape |
-| Crop used | `object-cover`, focal point around 35% from the top |
-| Where it shows | Right half of the hero on desktop, a short band behind the cards on mobile |
+| Crop used | `object-cover`, focal point around 62% from the top |
+| Where it shows | Full width across the lower half of the hero, under the transcript ribbons, fading into paper at the top and into rail at the bottom |
 
 Prompt:
 
@@ -41,8 +41,8 @@ painted.
 | Constant | `CLOSING_PLATE` |
 | File | `web/public/landing/closing-plate.jpg` |
 | Size | 2400 × 1200, landscape |
-| Crop used | `object-cover`, focal point around 70% from the top |
-| Where it shows | Right half of the "Start remembering" section |
+| Crop used | `object-cover`, anchored to the right edge, focal point around 60% from the top |
+| Where it shows | Fills the closing panel, with a paper gradient from the left so the copy sits on the blank side; on phones a shorter plate under the copy |
 
 Prompt:
 

@@ -235,17 +235,147 @@ input:-webkit-autofill:focus {
     animation: rise 640ms var(--ease-out) both;
   }
 
-  .hero-pill {
+  .pill-in {
     animation: pop-in 220ms var(--ease-out) both;
-  }
-
-  .reveal.in .timeline-fill {
-    animation: sweep 1400ms 200ms var(--ease-out) both;
   }
 }
 
-.timeline-fill {
-  width: 75%;
+.ribbons {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ribbons svg {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: max(116vw, 1400px);
+  height: auto;
+  transform: translateX(-50%);
+  overflow: visible;
+}
+
+.ribbons text {
+  font-family: var(--font-serif);
+  font-weight: 300;
+  letter-spacing: -0.005em;
+}
+
+.ribbons .who {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 0.42em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ribbon-back .band {
+  fill: none;
+  stroke: var(--color-card);
+  stroke-width: 54;
+  stroke-linecap: round;
+}
+
+.ribbon-back .edge {
+  fill: none;
+  stroke: var(--color-rule);
+  stroke-width: 1;
+}
+
+.ribbon-back text {
+  font-size: 28px;
+  fill: var(--color-ink-3);
+}
+
+.ribbon-front .band {
+  fill: none;
+  stroke: url(#ribbon-shade);
+  stroke-width: 74;
+  stroke-linecap: round;
+  filter: url(#ribbon-lift);
+}
+
+.ribbon-front .edge {
+  fill: none;
+  stroke: rgb(251 253 247 / 0.22);
+  stroke-width: 1;
+  transform: translateY(-36px);
+}
+
+.ribbon-front .edge-lo {
+  fill: none;
+  stroke: rgb(0 0 0 / 0.18);
+  stroke-width: 1;
+  transform: translateY(36px);
+}
+
+.ribbon-front text {
+  font-size: 36px;
+  fill: var(--color-accent-ink);
+}
+
+.ribbon-front .who {
+  fill: rgb(251 253 247 / 0.72);
+}
+
+.ribbon-front .hit {
+  font-style: italic;
+  font-weight: 400;
+}
+
+.ribbon-end .band {
+  fill: none;
+  stroke: url(#ribbon-end-shade);
+  stroke-width: 60;
+  stroke-linecap: round;
+}
+
+.ribbon-end text {
+  font-size: 30px;
+  fill: var(--color-accent-ink);
+}
+
+.ribbon-end .who {
+  fill: rgb(251 253 247 / 0.72);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ribbons {
+    animation: drift 9s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes drift {
+  to {
+    transform: translateY(-8px);
+  }
+}
+
+.stream .w {
+  opacity: 0;
+}
+
+.stream.on .w {
+  opacity: 1;
+  transition: opacity 240ms var(--ease-out);
+  transition-delay: calc(var(--i) * 45ms);
+}
+
+.unfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition:
+    grid-template-rows 420ms var(--ease-out),
+    margin-top 420ms var(--ease-out);
+}
+
+.unfold.on {
+  grid-template-rows: 1fr;
+}
+
+.unfold > * {
+  overflow: hidden;
 }
 
 @keyframes pop-in {
@@ -255,8 +385,8 @@ input:-webkit-autofill:focus {
   }
 }
 
-@keyframes sweep {
-  from {
-    width: 0;
+@keyframes blink {
+  50% {
+    opacity: 0.3;
   }
 }
