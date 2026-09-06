@@ -3,28 +3,50 @@
 import * as React from "react";
 import { useReducedMotion, useScroll, useVelocity } from "motion/react";
 
-const FRONT = [
-  ["Priya", "If we don’t cap ingest before they’re on it, one bad import takes everyone down. ", "I’d rather slip a week."],
-  ["Dev", "Thursday. I’ll have the limiter behind a flag by then."],
-  ["Anya", "Then the pilot starts on the fourteenth. I’ll update the timeline doc."],
-] as const;
+export type Line = { who: string; at: string; said: string; hit?: string; then?: string };
 
-const BACK = [
-  ["Maya", "The vendor still hasn’t sent the signed DPA, I’ll chase them tomorrow."],
-  ["Anya", "Let’s book the retro for the twenty-first while everyone’s here."],
-  ["Priya", "And someone should tell design the timeline moved."],
-] as const;
+const FRONT: Line[] = [
+  {
+    who: "Priya",
+    at: "22:07",
+    said: "If we don’t cap ingest before they’re on it, one bad import takes everyone down. ",
+    hit: "I’d rather slip a week.",
+    then: "Decided · Pilot moves to the 14th",
+  },
+  {
+    who: "Dev",
+    at: "22:41",
+    said: "Thursday. I’ll have the limiter behind a flag by then.",
+    then: "Follow-up · Dev · Thursday",
+  },
+  {
+    who: "Anya",
+    at: "23:02",
+    said: "Then the pilot starts on the fourteenth. I’ll update the timeline doc.",
+    then: "Slack draft · #design",
+  },
+];
 
-const GAP = "   ";
+const BACK: Line[] = [
+  { who: "Maya", at: "31:10", said: "The vendor still hasn’t sent the signed DPA, I’ll chase them tomorrow." },
+  { who: "Anya", at: "44:26", said: "Let’s book the retro for the twenty-first while everyone’s here." },
+  { who: "Priya", at: "45:03", said: "And someone should tell design the timeline moved." },
+];
 
-function Lines({ lines }: { lines: ReadonlyArray<ReadonlyArray<string>> }) {
+const NBSP = " ";
+const GAP = NBSP.repeat(3);
+const PASSES = [0, 1];
+
+export function Lines({ lines }: { lines: Line[] }) {
   return (
     <>
-      {[0, 1].map((pass) =>
-        lines.map(([who, said, hit], i) => (
-          <React.Fragment key={`${pass}-${i}`}>
+      {PASSES.map((pass) =>
+        lines.map(({ who, at, said, hit }) => (
+          <React.Fragment key={`${pass}-${who}-${at}`}>
             <tspan className="who">{who}</tspan>
-            {"  "}
+            {NBSP}
+            <tspan className="at">{at}</tspan>
+            {NBSP + NBSP}
             {said}
             {hit && <tspan className="hit">{hit}</tspan>}
             {GAP}
@@ -59,6 +81,7 @@ export function Ribbons() {
     };
     measure();
     window.addEventListener("resize", measure);
+
     let last = performance.now();
     let raf = 0;
     const tick = (now: number) => {
@@ -89,7 +112,7 @@ export function Ribbons() {
         </defs>
         <use href="#ribbon-back-path" className="band" />
         <use href="#ribbon-back-path" className="edge" />
-        <text dy="11">
+        <text dy="6">
           <textPath ref={back} href="#ribbon-back-path" startOffset="0">
             <Lines lines={BACK} />
           </textPath>
@@ -106,13 +129,13 @@ export function Ribbons() {
             <stop offset="1" stopColor="#3d6029" />
           </linearGradient>
           <filter id="ribbon-lift" x="-5%" y="-40%" width="110%" height="180%">
-            <feDropShadow dx="0" dy="14" stdDeviation="14" floodColor="#23211d" floodOpacity="0.28" />
+            <feDropShadow dx="0" dy="8" stdDeviation="8" floodColor="#23211d" floodOpacity="0.24" />
           </filter>
         </defs>
         <use href="#ribbon-front-path" className="band" />
         <use href="#ribbon-front-path" className="edge" />
         <use href="#ribbon-front-path" className="edge-lo" />
-        <text dy="14">
+        <text dy="8">
           <textPath ref={front} href="#ribbon-front-path" startOffset="0">
             <Lines lines={FRONT} />
           </textPath>

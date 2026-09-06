@@ -2,11 +2,12 @@
 
 import * as React from "react";
 import { useReducedMotion, useScroll, useVelocity } from "motion/react";
+import { Lines, type Line } from "./ribbons";
 
-const LINES = [
-  ["Anya", "Then the pilot starts on the fourteenth. I’ll update the timeline doc."],
-  ["Dev", "Thursday. I’ll have the limiter behind a flag by then."],
-] as const;
+const LINES: Line[] = [
+  { who: "Anya", at: "23:02", said: "Then the pilot starts on the fourteenth. I’ll update the timeline doc." },
+  { who: "Dev", at: "22:41", said: "Thursday. I’ll have the limiter behind a flag by then." },
+];
 
 const PATH = "M -200 150 C 300 90, 700 190, 1000 120 S 1500 60, 1800 110";
 const SPEED = -0.05;
@@ -62,18 +63,9 @@ export function ClosingRibbon() {
           </linearGradient>
         </defs>
         <use href="#ribbon-end-path" className="band" />
-        <text dy="10">
+        <text dy="8">
           <textPath ref={track} href="#ribbon-end-path" startOffset="0">
-            {[0, 1].map((pass) =>
-              LINES.map(([who, said]) => (
-                <React.Fragment key={`${pass}-${who}`}>
-                  <tspan className="who">{who}</tspan>
-                  {"  "}
-                  {said}
-                  {"   "}
-                </React.Fragment>
-              )),
-            )}
+            <Lines lines={LINES} />
           </textPath>
         </text>
       </svg>

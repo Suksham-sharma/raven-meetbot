@@ -81,14 +81,20 @@ function Ask() {
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"
       >
+        <defs>
+          <linearGradient id="ask-curve-shade" x1="0" x2="1" y1="0" y2="0">
+            <stop offset="0" stopColor="#3d6029" />
+            <stop offset="0.5" stopColor="#2f4a21" />
+            <stop offset="1" stopColor="#243a19" />
+          </linearGradient>
+        </defs>
         <path
           d={CURVE}
           fill="none"
-          stroke="var(--color-card)"
+          stroke="url(#ask-curve-shade)"
           strokeWidth="92"
           strokeLinecap="round"
           strokeLinejoin="round"
-          opacity="0.8"
         />
       </svg>
       <div id="memory" className="relative scroll-mt-16">

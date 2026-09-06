@@ -270,10 +270,25 @@ input:-webkit-autofill:focus {
   text-transform: uppercase;
 }
 
+.ribbons .at {
+  font-family: var(--font-mono);
+  font-size: 0.42em;
+  letter-spacing: 0.02em;
+}
+
+.ribbon-back .at {
+  fill: var(--color-ink-3);
+}
+
+.ribbon-front .at,
+.ribbon-end .at {
+  fill: rgb(251 253 247 / 0.6);
+}
+
 .ribbon-back .band {
   fill: none;
   stroke: var(--color-card);
-  stroke-width: 54;
+  stroke-width: 32;
   stroke-linecap: round;
 }
 
@@ -284,14 +299,14 @@ input:-webkit-autofill:focus {
 }
 
 .ribbon-back text {
-  font-size: 28px;
+  font-size: 16.5px;
   fill: var(--color-ink-3);
 }
 
 .ribbon-front .band {
   fill: none;
   stroke: url(#ribbon-shade);
-  stroke-width: 74;
+  stroke-width: 42;
   stroke-linecap: round;
   filter: url(#ribbon-lift);
 }
@@ -300,18 +315,18 @@ input:-webkit-autofill:focus {
   fill: none;
   stroke: rgb(251 253 247 / 0.22);
   stroke-width: 1;
-  transform: translateY(-36px);
+  transform: translateY(-20px);
 }
 
 .ribbon-front .edge-lo {
   fill: none;
   stroke: rgb(0 0 0 / 0.18);
   stroke-width: 1;
-  transform: translateY(36px);
+  transform: translateY(20px);
 }
 
 .ribbon-front text {
-  font-size: 36px;
+  font-size: 20px;
   fill: var(--color-accent-ink);
 }
 
@@ -327,12 +342,12 @@ input:-webkit-autofill:focus {
 .ribbon-end .band {
   fill: none;
   stroke: url(#ribbon-end-shade);
-  stroke-width: 60;
+  stroke-width: 42;
   stroke-linecap: round;
 }
 
 .ribbon-end text {
-  font-size: 30px;
+  font-size: 20px;
   fill: var(--color-accent-ink);
 }
 
