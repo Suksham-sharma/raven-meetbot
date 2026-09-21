@@ -364,6 +364,17 @@ async function fetchMeeting(
   };
 }
 
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+// A bare "2026-09-08" parses to midnight UTC, so using it verbatim as an upper
+// bound excludes every meeting that day. "Yesterday" arrives as from=to=<day>,
+// which matched nothing until the upper bound was widened to the day's end.
+export function dayBound(value: string, edge: "start" | "end"): Date | null {
+  const iso = edge === "end" && DATE_ONLY.test(value) ? `${value}T23:59:59.999Z` : value;
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 const listMeetingsSchema: JsonSchema = {
   type: "object",
   additionalProperties: false,
@@ -382,8 +393,10 @@ async function listMeetings(
 ) {
   const conds = [];
   if (ownerId) conds.push(eq(meetings.ownerId, ownerId));
-  if (a.from) conds.push(gte(meetings.startedAt, new Date(a.from)));
-  if (a.to) conds.push(lte(meetings.startedAt, new Date(a.to)));
+  const fromBound = a.from ? dayBound(a.from, "start") : null;
+  const toBound = a.to ? dayBound(a.to, "end") : null;
+  if (fromBound) conds.push(gte(meetings.startedAt, fromBound));
+  if (toBound) conds.push(lte(meetings.startedAt, toBound));
 
   let ambiguous = false;
   if (a.title) {

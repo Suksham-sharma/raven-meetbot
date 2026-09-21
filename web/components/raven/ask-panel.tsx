@@ -30,6 +30,11 @@ function describeTool(name: string, parsed: unknown): { label: string; detail: s
       if (typeof p.title === "string" && p.title) parts.push(`"${p.title}"`);
       if (typeof p.participant === "string" && p.participant) parts.push(`with ${p.participant}`);
       if (typeof p.meeting_type === "string" && p.meeting_type) parts.push(p.meeting_type);
+      const from = typeof p.from === "string" ? p.from : "";
+      const to = typeof p.to === "string" ? p.to : "";
+      if (from && to) parts.push(from === to ? from : `${from} – ${to}`);
+      else if (from) parts.push(`since ${from}`);
+      else if (to) parts.push(`until ${to}`);
       return { label: "Finding relevant meetings", detail: parts.join(" · ") || "browsing all meetings" };
     }
     case "search_transcript": {
