@@ -70,7 +70,7 @@ application routes remain behind the same origin and proxy `/api/v1` to the API
 host. The API host itself is not deployed yet.
 
 **What works end to end today:** bot joins a real Google Meet → records →
-transcode to a seekable mp4 → batch diarization with real speaker names → memory
+transcode to a seekable mp4 plus adaptive HLS → batch diarization with real speaker names → memory
 ingest → agentic `/ask` with cited clips → action proposals gated behind human
 approval → **a meeting page you can watch, read and seek**. Per-user isolated.
 
@@ -797,8 +797,14 @@ happen.
 - [ ] Fix the q17 contamination false positive (keyword overlap with `must_not_say`).
 
 ### Media
-- [ ] HLS ladder, waveform scrubber, sprite thumbnails — only worth it with real
-      multi-viewer traffic. A single mp4 covers the dashboard.
+- [x] **Adaptive HLS ladder** (`9e20de4`) — 360p/480p/720p VOD renditions,
+      authenticated playlist/segment proxy, native Safari playback, `hls.js`
+      elsewhere, manual quality selection, mp4 fallback, and a backfill CLI.
+      Verified by backfilling a four-minute real recording into 127 objects,
+      serving the master and a segment through the owner-scoped API, and proving
+      a second owner receives 404.
+- [ ] Waveform scrubber and sprite thumbnails — only worth it if navigation data
+      shows that the transcript and chapters are not enough.
 
 ### Tests + story
 - [ ] Coverage: chunker, RRF fusion, quote guard, citation builder + clock-skew
@@ -868,6 +874,7 @@ One line per session. Newest first.
 
 | Date | What moved | Commits |
 |---|---|---|
+| 2026-09-21 | **Adaptive playback and the media path around it.** Added an HLS ladder with owner-scoped delivery, native Safari support, `hls.js` quality selection and mp4 fallback; improved poster selection; added a backfill CLI; and made deletion clean up the full ladder prefix. A real four-minute meeting produced 127 HLS objects and served its master plus segment over the authenticated API while another owner received 404. The same pass fixed R2 multipart boundaries, same-day Ask filters, and effect-driven web state. API 49/50 tests (one intentional skip), bot 5/5, media 26/26, every service typecheck/build, web lint/build, Compose config, migration `0012`, and the runtime media/API smoke passed. | `1056676` `5832833` `1218620` `9e20de4` |
 | 2026-09-04 | **Landing page.** `/` now branches on the `token` cookie: signed-out visitors get a marketing page (`web/components/landing`), signed-in users get the app home, which moved to `components/home/home-page.tsx` unchanged. Built after reading the live pages of Granola, Fathom, Circleback, tl;dv, Otter, Notion, Fireflies, Linear and Cursor: every notetaker leads with "notes", a screenshot hero and a bot-free claim, so Raven leads with the follow-through (an approval that plays out in the hero), owns the visible bot, and keeps to seven blocks of one claim plus one UI crop. Crops are rendered from the product's own vocabulary, not screenshots. Both painted plates (dusk hero, first-light closing) were generated from the brief in `docs/landing-images.md` and are in `web/public/landing/`; the social preview image is still open. Verified at desktop and 375px, no horizontal overflow, typecheck and lint clean. Shipped 2026-09-05 as `4d9a74e` and live at raven.suksham.xyz. | `4d9a74e` |
 | 2026-09-03 | **Meetings search: one box, no flicker.** The Type and Participant fields were exact-match filters on values a user cannot guess (extracted free-text type, JSON containment on a name), so they are gone; the one search box now also matches type and participant names server-side. The list flickered because a new search term is a new query key, so it went pending and showed skeletons on every keystroke; `keepPreviousData` plus a 60s stale time keeps the last results on screen at 60% opacity until the next page lands, and a search you have already typed comes back from cache. | uncommitted |
 | 2026-09-03 | **First-run Home.** Design shotgun with three hand-built HTML directions (document, three doors, worked example) on the real tokens; the pick was a combination: document voice, calendar banner as the one solid control, join-now a tier below, no upload, allowance as a footnote. Built as `FirstRun` and added to the gallery. | uncommitted |

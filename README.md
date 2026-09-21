@@ -28,7 +28,7 @@ flowchart TB
 
     subgraph media [media-worker · ffmpeg image]
         direction LR
-        TRA[transcode<br/>webm to seekable mp4<br/>+ poster]
+        TRA[transcode<br/>webm to seekable mp4<br/>+ poster + HLS ladder]
         DIA[diarize<br/>batch transcribe<br/>+ real-name merge]
     end
 
@@ -82,7 +82,7 @@ Retrieval lives here too: [hybridSearch.ts](api-server/src/domain/search/hybridS
 
 The only service that needs ffmpeg, which is why it has its own image.
 
-- **`transcode` worker** — remuxes the bot's live WebM into a seekable mp4 plus a poster frame. The raw capture has no duration and no cues, so a browser cannot seek it and every `#t=` citation would be unplayable. Its own queue rather than a diarize stage: an hour-long encode would park every later meeting's transcript behind it.
+- **`transcode` worker** — remuxes the bot's live WebM into a seekable mp4, representative poster, and adaptive 360p/480p/720p HLS ladder. The raw capture has no duration and no cues, so a browser cannot seek it and every `#t=` citation would be unplayable. Its own queue rather than a diarize stage: an hour-long encode would park every later meeting's transcript behind it.
 - **`diarize` worker** — pulls the recording and speaker timeline from the artifact store, extracts audio, runs Deepgram batch (nova-3, diarization) with participant names fed in as keyterms, then interval-vote-joins the anonymous diarizer labels against the speaker timeline to get **real names**. Writes a `named-transcript.jsonl` and enqueues ingest.
 
 It reaches Postgres with raw `pg` rather than the Drizzle schema — five write statements is the whole contract, and [schema.test.ts](media-worker/src/schema.test.ts) checks those column names against the migrations.
@@ -313,7 +313,9 @@ docs/decisions.md     architecture decisions and the reasoning behind them
 
 **Not built yet**
 
-- A web dashboard (recordings, transcripts, an approval surface for proposed actions).
-- HLS and clip export.
+- Production API/worker deployment and Google OAuth verification.
+- Clip export and external digest delivery.
+- The full compounding-memory layer: unresolved questions, commitment tracking,
+  and decision supersession across meetings.
 
 **Explicit non-goals:** GraphRAG, org/RBAC-level multi-tenancy, and per-meeting-type extraction schemas. See [docs/decisions.md](docs/decisions.md) for the architecture rationale.
