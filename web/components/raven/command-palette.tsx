@@ -21,20 +21,25 @@ export function CommandPalette({
 }) {
   const [query, setQuery] = React.useState("");
 
+  const handleOpenChange = React.useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen) setQuery("");
+      onOpenChange(nextOpen);
+    },
+    [onOpenChange],
+  );
+  const openFromShortcut = React.useEffectEvent(() => handleOpenChange(!open));
+
   React.useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-        onOpenChange(!open);
+        openFromShortcut();
       }
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [open, onOpenChange]);
-
-  React.useEffect(() => {
-    if (!open) setQuery("");
-  }, [open]);
+  }, []);
 
   const rows = meetings.map((m) => {
     const row = toRow(m);
@@ -53,7 +58,7 @@ export function CommandPalette({
   return (
     <Command.Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={handleOpenChange}
       label="Search everything"
       shouldFilter
       filter={score}
@@ -102,7 +107,7 @@ export function CommandPalette({
             value={row.title}
             keywords={[row.who, row.when]}
             onSelect={() => {
-              onOpenChange(false);
+              handleOpenChange(false);
               onSelect(row.id);
             }}
             className={cn(
