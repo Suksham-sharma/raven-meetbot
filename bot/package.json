@@ -1,12 +1,14 @@
 {
   "name": "meet-bot",
   "version": "1.0.0",
+  "packageManager": "pnpm@10.17.0",
   "private": true,
   "scripts": {
     "dev": "tsx src/index.ts",
     "auth": "tsx src/auth.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "vitest run src"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1029.0",
@@ -17,6 +19,7 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "tsx": "^4.19.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "vitest": "^4.1.9"
   }
 }

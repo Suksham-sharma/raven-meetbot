@@ -7,8 +7,9 @@ import {
   CompletedPart,
 } from "@aws-sdk/client-s3";
 import botConfig from "../config";
+import { PartBuffer } from "./partBuffer";
 
-const MIN_PART_SIZE = 5 * 1024 * 1024;
+const PART_SIZE = 5 * 1024 * 1024;
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 1000;
 
@@ -19,8 +20,7 @@ class R2Uploader {
   private uploadId: string | null = null;
   private parts: CompletedPart[] = [];
   private partNumber = 0;
-  private buffer: Buffer[] = [];
-  private bufferSize = 0;
+  private buffer = new PartBuffer(PART_SIZE);
   private totalBytes = 0;
   private completed = false;
   private flushPromise: Promise<void> = Promise.resolve();
@@ -61,26 +61,24 @@ class R2Uploader {
       if (this.completed) return;
 
       this.buffer.push(data);
-      this.bufferSize += data.length;
 
-      if (this.bufferSize >= MIN_PART_SIZE) {
-        await this.flushBuffer();
+      while (this.buffer.hasFullPart()) {
+        await this.uploadPart(this.buffer.takePart());
       }
     });
 
     return this.flushPromise;
   }
 
-  private async flushBuffer(): Promise<void> {
-    if (this.buffer.length === 0 || !this.uploadId) return;
+  private async flushRemainder(): Promise<void> {
+    if (this.buffer.size === 0 || !this.uploadId) return;
+    await this.uploadPart(this.buffer.takeRemainder());
+  }
 
-    const body = Buffer.concat(this.buffer);
-    this.buffer = [];
-    this.bufferSize = 0;
+  private async uploadPart(body: Buffer): Promise<void> {
+    if (!this.uploadId) return;
     this.partNumber++;
-
-    const partNumber = this.partNumber;
-    await this.uploadPartWithRetry(body, partNumber);
+    await this.uploadPartWithRetry(body, this.partNumber);
   }
 
   private async uploadPartWithRetry(
@@ -124,9 +122,7 @@ class R2Uploader {
       return this.key;
     }
 
-    if (this.buffer.length > 0) {
-      await this.flushBuffer();
-    }
+    await this.flushRemainder();
 
     if (this.parts.length === 0) {
       await this.abort();
@@ -146,14 +142,20 @@ class R2Uploader {
       );
     } catch (err) {
       console.warn("[R2] CompleteMultipartUpload failed, retrying once...");
-      await this.client.send(
-        new CompleteMultipartUploadCommand({
-          Bucket: this.bucket,
-          Key: this.key,
-          UploadId: this.uploadId,
-          MultipartUpload: { Parts: this.parts },
-        })
-      );
+      try {
+        await this.client.send(
+          new CompleteMultipartUploadCommand({
+            Bucket: this.bucket,
+            Key: this.key,
+            UploadId: this.uploadId,
+            MultipartUpload: { Parts: this.parts },
+          })
+        );
+      } catch (retryErr) {
+        // Without this the parts linger as a billable in-flight upload forever.
+        await this.abort();
+        throw retryErr;
+      }
     }
 
     this.completed = true;
