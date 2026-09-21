@@ -34,6 +34,7 @@ export function toRow(m: MeetingSummary): Meeting {
     state: meetingState(m),
     stateDetail: m.status_error ?? undefined,
     summary: m.summary,
+    poster: m.poster_url ?? undefined,
   };
 }
 

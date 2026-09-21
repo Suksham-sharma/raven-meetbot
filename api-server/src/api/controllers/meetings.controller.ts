@@ -17,6 +17,7 @@ import { db } from "../../platform/db/client";
 import { actionItems, chapters, decisions, meetings } from "../../platform/db/schema";
 import {
   ArtifactNotFoundError,
+  contentType,
   getArtifactStore,
 } from "../../platform/artifacts";
 import { loadNamedTranscript } from "../../domain/ingest/realSource";
@@ -70,7 +71,7 @@ function parseBefore(raw: unknown): Date | null {
   return d;
 }
 
-function summarize(m: typeof meetings.$inferSelect) {
+function summarize(m: typeof meetings.$inferSelect, posterUrl: string | null = null) {
   return {
     id: m.id,
     title: m.title,
@@ -82,7 +83,20 @@ function summarize(m: typeof meetings.$inferSelect) {
     status: m.status === "ingested" ? "ready" : m.status,
     status_error: (m as unknown as { statusError?: string | null }).statusError ?? null,
     has_recording: m.recordingUrl != null,
+    poster_url: posterUrl,
   };
+}
+
+// Must match the media-worker's -master_pl_name. Duplicated rather than shared
+// because the two services have no common package.
+const HLS_MASTER = "master.m3u8";
+
+// No exists() probe here: posterKey is only written after the upload succeeds,
+// and a HEAD per row would put a network round-trip on every list render.
+async function posterUrlFor(meetingId: string, posterKey: string | null): Promise<string | null> {
+  if (!posterKey) return null;
+  const signed = await getArtifactStore().playbackUrl(posterKey);
+  return signed ?? `/api/v1/meetings/${encodeURIComponent(meetingId)}/recording/poster`;
 }
 
 export const deleteMeeting = asyncHandler(async (req: Request, res: Response) => {
@@ -99,7 +113,9 @@ export const deleteMeeting = asyncHandler(async (req: Request, res: Response) =>
     `${meetingId}.named-transcript.jsonl`,
     `${meetingId}.transcript.jsonl`,
   ];
-  await Promise.all(keys.map((k) => store.delete(k)));
+  // The ladder is hundreds of objects under a prefix, not a fixed key list.
+  const hlsKeys = await store.listPrefix(`${meetingId}/hls`);
+  await Promise.all([...keys, ...hlsKeys].map((k) => store.delete(k)));
   res.status(204).end();
 });
 
@@ -111,7 +127,7 @@ export const updateMeeting = asyncHandler(async (req: Request, res: Response) =>
   if (typeof title !== "string" || !title.trim()) throw new BadRequestError("title must be a non-empty string");
   if (title.length > 200) throw new BadRequestError("title too long");
   const [updated] = await db.update(meetings).set({ title: title.trim() }).where(and(eq(meetings.id, meetingId), eq(meetings.ownerId, userId))).returning();
-  res.status(200).json(summarize(updated));
+  res.status(200).json(summarize(updated, await posterUrlFor(updated.id, updated.posterKey)));
 });
 
 export const exportMeeting = asyncHandler(async (req: Request, res: Response) => {
@@ -142,7 +158,7 @@ export const exportMeeting = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
   res.status(200).json({
-    meeting: summarize(meeting),
+    meeting: summarize(meeting, await posterUrlFor(meeting.id, meeting.posterKey)),
     summary: meeting.summary,
     chapters: chs.map((c) => ({ seq: c.seq, title: c.title, gist: c.gist, start_s: c.startS, end_s: c.endS })),
     decisions: decs.map((d) => ({ id: d.id, seq: d.seq, text: d.text, evidence_quote: d.evidenceQuote, speaker: d.speaker, start_s: d.startS, end_s: d.endS })),
@@ -229,10 +245,11 @@ export const listMeetings = asyncHandler(async (req: Request, res: Response) => 
     .orderBy(chapters.meetingId, asc(chapters.seq));
 
   const firstChapterBy = new Map(firstChapters.map((c) => [c.meetingId, c.title]));
+  const posterUrls = await Promise.all(page.map((m) => posterUrlFor(m.id, m.posterKey)));
 
   res.status(200).json({
-    meetings: page.map((m) => ({
-      ...summarize(m),
+    meetings: page.map((m, i) => ({
+      ...summarize(m, posterUrls[i]),
       first_chapter: firstChapterBy.get(m.id) ?? null,
       summary: m.summary,
     })),
@@ -364,7 +381,7 @@ export const getMeeting = asyncHandler(async (req: Request, res: Response) => {
   ]);
 
   res.status(200).json({
-    ...summarize(meeting),
+    ...summarize(meeting, await posterUrlFor(meeting.id, meeting.posterKey)),
     summary: meeting.summary,
     recording_offset_s: meeting.recordingOffsetS,
     chapters: chs.map((c) => ({
@@ -500,6 +517,7 @@ export const getMeetingRecording = asyncHandler(
     res.status(200).json({
       meeting_id: meetingId,
       url: signed ?? `${base}/stream`,
+      hls_url: meeting.hlsKey ? `${base}/hls/${HLS_MASTER}` : null,
       poster_url: hasPoster ? (signedPoster ?? `${base}/poster`) : null,
       mime: playable.mime,
       seekable: playable.seekable,
@@ -609,6 +627,62 @@ export const retryMeeting = asyncHandler(async (req: Request, res: Response) => 
 
   res.status(202).json({ meeting_id: meetingId, enqueued });
 });
+
+// Express 5 hands a wildcard back as an array of segments. The path came from
+// a playlist this service wrote, but it arrives via the URL, so it is untrusted
+// and must stay inside the meeting's own prefix.
+export function hlsRelPath(raw: unknown): string {
+  const rel = Array.isArray(raw) ? raw.join("/") : String(raw ?? "");
+  if (
+    !rel ||
+    rel.startsWith("/") ||
+    rel.split("/").some((seg) => seg === ".." || seg === "" || seg === ".")
+  ) {
+    throw new BadRequestError("invalid hls path");
+  }
+  if (!/^[\w.-]+(\/[\w.-]+)*$/.test(rel)) {
+    throw new BadRequestError("invalid hls path");
+  }
+  return rel;
+}
+
+// HLS cannot use the signed-URL path the mp4 takes: a playlist names its
+// segments relatively, so the browser would resolve them against this origin
+// and fetch them unsigned. Everything under the ladder is proxied instead,
+// which also keeps ownership checked on every segment rather than once.
+export const streamMeetingHls = asyncHandler(
+  async (req: Request, res: Response) => {
+    const userId = requireUserId(req);
+    const meetingId = String(req.params.id);
+    const meeting = await requireOwnedMeeting(meetingId, userId);
+
+    // The recording payload already reports hls_url: null in this case, so a
+    // well-behaved player never gets here; this guards a direct request.
+    if (!meeting.hlsKey) {
+      res.status(409).json(notReady(meeting, "recording"));
+      return;
+    }
+
+    const rel = hlsRelPath(req.params.splat);
+    const prefix = meeting.hlsKey.slice(0, meeting.hlsKey.lastIndexOf("/"));
+    const key = `${prefix}/${rel}`;
+
+    let stream;
+    try {
+      stream = await getArtifactStore().readStream(key);
+    } catch (err) {
+      if (err instanceof ArtifactNotFoundError) {
+        throw new ConflictError(`${rel} is not part of this recording`);
+      }
+      throw err;
+    }
+
+    res.setHeader("Content-Type", contentType(key));
+    // Segments are immutable once written; playlists are VOD and never rewritten.
+    res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
+    stream.pipe(res);
+  }
+);
 
 export const streamMeetingPoster = asyncHandler(
   async (req: Request, res: Response) => {

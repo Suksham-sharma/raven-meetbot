@@ -6,7 +6,15 @@ import { getArtifactStore } from "../artifacts";
 import config from "../config";
 import { beginProcessing, markFailed, pool, setTranscodeOutputs } from "../db";
 import { connection, transcodeQueue, type TranscodeJob } from "../queues";
-import { posterFrame, probeDuration, toMp4 } from "./transcode";
+import {
+  hlsKeyFor,
+  hlsPrefixFor,
+  posterFrame,
+  posterSeekS,
+  probeDuration,
+  toHls,
+  toMp4,
+} from "./transcode";
 
 // Its own queue, not a diarize stage: an encode is CPU-bound minutes and would
 // park every later meeting's transcript behind it.
@@ -17,7 +25,6 @@ export function mp4KeyFor(meetingId: string): string {
 export function posterKeyFor(meetingId: string): string {
   return `${meetingId}.poster.jpg`;
 }
-
 const worker = new Worker<TranscodeJob>(
   "transcode",
   async (job) => {
@@ -35,6 +42,7 @@ const worker = new Worker<TranscodeJob>(
     const store = getArtifactStore();
     const mp4Path = path.join(os.tmpdir(), `${meetingId}.mp4`);
     const jpgPath = path.join(os.tmpdir(), `${meetingId}.poster.jpg`);
+    const hlsDir = path.join(os.tmpdir(), `${meetingId}-hls`);
     let src: Awaited<ReturnType<typeof store.resolve>> | null = null;
 
     try {
@@ -51,7 +59,7 @@ const worker = new Worker<TranscodeJob>(
       if (duration == null) {
         throw new Error("transcoded mp4 has no duration — it would not be seekable");
       }
-      await posterFrame(mp4Path, jpgPath, Math.min(5, duration / 2));
+      await posterFrame(mp4Path, jpgPath, posterSeekS(duration));
 
       const mp4Key = mp4KeyFor(meetingId);
       const posterKey = posterKeyFor(meetingId);
@@ -59,10 +67,30 @@ const worker = new Worker<TranscodeJob>(
       await store.writeFile(posterKey, jpgPath);
       log(`wrote ${mp4Key} (${duration.toFixed(0)}s) + ${posterKey}`);
 
-      const updated = await setTranscodeOutputs(meetingId, mp4Key, posterKey);
+      // The ladder is an optimisation on top of a recording that already plays.
+      // Failing the job here would strand a good mp4 and re-run the whole encode
+      // on retry, so a broken ladder degrades to mp4-only instead.
+      let hlsKey: string | null = null;
+      try {
+        let lastHls = -1;
+        await toHls(mp4Path, hlsDir, (pct) => {
+          if (pct >= lastHls + 25) {
+            lastHls = pct;
+            log(`hls ${pct}%`);
+          }
+        });
+        const written = await store.writeDir(hlsPrefixFor(meetingId), hlsDir);
+        hlsKey = hlsKeyFor(meetingId);
+        log(`wrote ${written.length} hls objects under ${hlsPrefixFor(meetingId)}`);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        log(`hls ladder failed, serving mp4 only: ${msg}`);
+      }
+
+      const updated = await setTranscodeOutputs(meetingId, mp4Key, posterKey, hlsKey);
       if (!updated) log("meeting row vanished — ingest will re-create it");
 
-      return { meetingId, mp4Key, posterKey, durationS: duration };
+      return { meetingId, mp4Key, posterKey, hlsKey, durationS: duration };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       await markFailed(meetingId, `transcode: ${msg}`);
@@ -71,6 +99,7 @@ const worker = new Worker<TranscodeJob>(
       if (src) await src.cleanup();
       rmSync(mp4Path, { force: true });
       rmSync(jpgPath, { force: true });
+      rmSync(hlsDir, { force: true, recursive: true });
     }
   },
   {

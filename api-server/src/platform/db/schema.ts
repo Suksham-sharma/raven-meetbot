@@ -123,6 +123,9 @@ export const meetings = pgTable(
     // is what the player loads; null means transcode has not finished.
     mp4Key: text("mp4_key"),
     posterKey: text("poster_key"),
+    // The HLS master playlist. Null on meetings transcoded before the ladder
+    // existed, and on any that failed midway — the player falls back to mp4Key.
+    hlsKey: text("hls_key"),
     // Recording t=0 minus transcript t=0. Citations land at start_s + this, so a
     // Deepgram/recording clock skew is corrected per-meeting rather than silently
     // pointing every clip at the wrong moment. Verified and set at ingest.

@@ -1,6 +1,7 @@
 {
   "name": "meet-bot-media-worker",
   "version": "1.0.0",
+  "packageManager": "pnpm@10.17.0",
   "private": true,
   "scripts": {
     "build": "tsc",
@@ -9,6 +10,7 @@
     "worker:diarize": "tsx src/diarize/worker.ts",
     "worker:diarize:dev": "tsx watch src/diarize/worker.ts",
     "transcode": "tsx src/cli/transcode.ts",
+    "backfill:hls": "tsx src/cli/backfillHls.ts",
     "diarize": "tsx src/cli/diarize.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

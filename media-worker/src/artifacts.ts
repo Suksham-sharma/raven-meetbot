@@ -7,7 +7,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { createReadStream, createWriteStream } from "fs";
-import { access, copyFile, mkdir, stat, unlink, writeFile } from "fs/promises";
+import { access, copyFile, mkdir, readdir, stat, unlink, writeFile } from "fs/promises";
 import os from "os";
 import path from "path";
 import { pipeline } from "stream/promises";
@@ -23,6 +23,7 @@ export interface ArtifactStore {
   resolve(key: string): Promise<ResolvedArtifact>;
   write(key: string, data: string | Buffer): Promise<void>;
   writeFile(key: string, localPath: string): Promise<void>;
+  writeDir(keyPrefix: string, localDir: string): Promise<string[]>;
   exists(key: string): Promise<boolean>;
 }
 
@@ -37,7 +38,22 @@ function contentType(key: string): string {
   if (key.endsWith(".jsonl")) return "application/x-ndjson";
   if (key.endsWith(".mp4")) return "video/mp4";
   if (key.endsWith(".jpg")) return "image/jpeg";
+  if (key.endsWith(".m3u8")) return "application/vnd.apple.mpegurl";
+  if (key.endsWith(".ts")) return "video/mp2t";
   return "video/webm";
+}
+
+const UPLOAD_CONCURRENCY = 8;
+
+async function walkFiles(dir: string, base = ""): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const out: string[] = [];
+  for (const e of entries) {
+    const rel = base ? `${base}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...(await walkFiles(path.join(dir, e.name), rel)));
+    else out.push(rel);
+  }
+  return out;
 }
 
 class R2ArtifactStore implements ArtifactStore {
@@ -101,6 +117,20 @@ class R2ArtifactStore implements ArtifactStore {
     );
   }
 
+  // A ladder is hundreds of segments. Uploading them one at a time serialises
+  // hundreds of round trips, so push a bounded number concurrently.
+  async writeDir(keyPrefix: string, localDir: string): Promise<string[]> {
+    const rels = await walkFiles(localDir);
+    const queue = [...rels];
+    const workers = Array.from({ length: UPLOAD_CONCURRENCY }, async () => {
+      for (let rel = queue.pop(); rel; rel = queue.pop()) {
+        await this.writeFile(`${keyPrefix}/${rel}`, path.join(localDir, rel));
+      }
+    });
+    await Promise.all(workers);
+    return rels.map((r) => `${keyPrefix}/${r}`);
+  }
+
   async exists(key: string): Promise<boolean> {
     try {
       await this.client.send(new HeadObjectCommand({ Bucket: this.bucket, Key: key }));
@@ -131,8 +161,16 @@ class LocalArtifactStore implements ArtifactStore {
   async writeFile(key: string, localPath: string): Promise<void> {
     const dest = path.join(this.dir, key);
     if (path.resolve(dest) === path.resolve(localPath)) return;
-    await mkdir(this.dir, { recursive: true });
+    await mkdir(path.dirname(dest), { recursive: true });
     await copyFile(localPath, dest);
+  }
+
+  async writeDir(keyPrefix: string, localDir: string): Promise<string[]> {
+    const rels = await walkFiles(localDir);
+    for (const rel of rels) {
+      await this.writeFile(`${keyPrefix}/${rel}`, path.join(localDir, rel));
+    }
+    return rels.map((r) => `${keyPrefix}/${r}`);
   }
 
   async exists(key: string): Promise<boolean> {

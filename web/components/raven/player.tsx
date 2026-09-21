@@ -15,6 +15,7 @@ import {
 import { cn } from "@/lib/cn";
 import { timecode } from "@/lib/speaker";
 import { usePlayer } from "@/lib/player";
+import { AUTO_LEVEL, useHlsPlayback } from "@/lib/hls";
 import type { Chapter, Recording, TranscriptTurn } from "@/lib/types";
 
 const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
@@ -34,7 +35,6 @@ export function Player({
   theater?: boolean;
   onToggleTheater?: () => void;
 }) {
-  const ref = React.useRef<HTMLVideoElement>(null);
   const shell = React.useRef<HTMLDivElement>(null);
   const [muted, setMuted] = React.useState(false);
   const [captions, setCaptions] = React.useState(false);
@@ -43,6 +43,14 @@ export function Player({
   const [buffered, setBuffered] = React.useState(0);
   const [idle, setIdle] = React.useState(false);
   const [activity, setActivity] = React.useState(0);
+
+  const {
+    videoRef: ref,
+    levels,
+    activeHeight,
+    selected,
+    setLevel,
+  } = useHlsPlayback(recording);
 
   const currentS = usePlayer((s) => s.currentS);
   const durationS = usePlayer((s) => s.durationS);
@@ -61,7 +69,7 @@ export function Player({
     setCurrent(seek.t);
     if (seek.play) void el.play().catch(() => undefined);
     consumeSeek();
-  }, [seek, setCurrent, consumeSeek]);
+  }, [seek, setCurrent, consumeSeek, ref]);
 
   const vtt = useCaptionTrack(turns, recording.recording_offset_s);
 
@@ -83,6 +91,20 @@ export function Player({
     setSpeed(next);
     if (ref.current) ref.current.playbackRate = next;
   }
+
+  // Auto first, then the rungs worst-to-best, matching cycleSpeed's one-button
+  // idiom rather than introducing the only dropdown in the player.
+  function cycleQuality() {
+    const order = [AUTO_LEVEL, ...levels.map((l) => l.index)];
+    setLevel(order[(order.indexOf(selected) + 1) % order.length]);
+  }
+
+  const qualityLabel =
+    selected === AUTO_LEVEL
+      ? activeHeight
+        ? `AUTO ${activeHeight}p`
+        : "AUTO"
+      : (levels.find((l) => l.index === selected)?.label ?? "AUTO");
 
   function nudge(by: number) {
     const el = ref.current;
@@ -148,7 +170,6 @@ export function Player({
     >
       <video
         ref={ref}
-        src={recording.url}
         poster={recording.poster_url ?? undefined}
         muted={muted}
         playsInline
@@ -256,6 +277,19 @@ export function Player({
           </span>
 
           <span className="ml-auto flex items-center gap-1">
+            {levels.length > 1 && (
+              <Control
+                onClick={cycleQuality}
+                label={`Video quality ${qualityLabel}, change`}
+                pressed={selected !== AUTO_LEVEL}
+                wide
+                icon={
+                  <span className="font-mono text-[10px] font-semibold tabular-nums">
+                    {qualityLabel}
+                  </span>
+                }
+              />
+            )}
             <Control
               onClick={cycleSpeed}
               label={`Playback speed ${speed}x, change`}

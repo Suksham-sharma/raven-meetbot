@@ -117,6 +117,7 @@ export interface MeetingSummary {
   has_recording: boolean;
   first_chapter: string | null;
   summary: string | null;
+  poster_url: string | null;
 }
 
 export interface Corpus {
@@ -166,6 +167,7 @@ export interface MeetingDetail extends MeetingSummary {
 export interface Recording {
   meeting_id: string;
   url: string;
+  hls_url: string | null;
   poster_url: string | null;
   mime: string;
   seekable: boolean;

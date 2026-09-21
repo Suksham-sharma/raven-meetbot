@@ -17,6 +17,7 @@ import {
   listMeetings,
   retryMeeting,
   setActionItemCompleted,
+  streamMeetingHls,
   streamMeetingPoster,
   streamMeetingRecording,
   updateMeeting,
@@ -81,6 +82,7 @@ apiRouter.put("/meetings/:id/upload", directUpload);
 apiRouter.post("/meetings/:id/complete", completeUpload);
 apiRouter.get("/meetings/:id/recording/stream", streamMeetingRecording);
 apiRouter.get("/meetings/:id/recording/poster", streamMeetingPoster);
+apiRouter.get("/meetings/:id/recording/hls/*splat", streamMeetingHls);
 apiRouter.get("/meetings/:id/actions", listMeetingActions);
 apiRouter.get("/action-items", listActionItems);
 apiRouter.patch("/action-items/:id", setActionItemCompleted);

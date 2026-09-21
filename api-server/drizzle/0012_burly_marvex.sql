@@ -1,0 +1,1 @@
+ALTER TABLE "meetings" ADD COLUMN "hls_key" text;

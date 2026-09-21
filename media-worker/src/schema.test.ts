@@ -56,6 +56,7 @@ describe("media-worker SQL matches the api-server migrations", () => {
   it("touches at least the columns both workers write", () => {
     expect(columnsUsedByDb().sort()).toEqual(
       [
+        "hls_key",
         "id",
         "mp4_key",
         "owner_id",

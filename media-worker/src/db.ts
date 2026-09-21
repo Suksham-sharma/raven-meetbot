@@ -22,11 +22,12 @@ export async function markFailed(meetingId: string, error: string): Promise<void
 export async function setTranscodeOutputs(
   meetingId: string,
   mp4Key: string,
-  posterKey: string
+  posterKey: string,
+  hlsKey: string | null = null
 ): Promise<boolean> {
   const res = await pool.query(
-    `UPDATE meetings SET mp4_key = $1, poster_key = $2 WHERE id = $3`,
-    [mp4Key, posterKey, meetingId]
+    `UPDATE meetings SET mp4_key = $1, poster_key = $2, hls_key = $3 WHERE id = $4`,
+    [mp4Key, posterKey, hlsKey, meetingId]
   );
   return (res.rowCount ?? 0) > 0;
 }

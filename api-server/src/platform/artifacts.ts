@@ -2,6 +2,7 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   NoSuchKey,
   NotFound,
   PutObjectCommand,
@@ -9,7 +10,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createReadStream, createWriteStream } from "fs";
-import { access, copyFile, mkdir, stat, unlink, writeFile } from "fs/promises";
+import { access, copyFile, mkdir, readdir, stat, unlink, writeFile } from "fs/promises";
 import os from "os";
 import path from "path";
 import { pipeline } from "stream/promises";
@@ -30,6 +31,8 @@ export interface ArtifactStore {
   playbackUrl(key: string): Promise<string | null>;
   presignUpload(key: string, contentType: string): Promise<string | null>;
   delete(key: string): Promise<void>;
+  readStream(key: string): Promise<NodeJS.ReadableStream>;
+  listPrefix(prefix: string): Promise<string[]>;
 }
 
 export class ArtifactNotFoundError extends Error {
@@ -41,10 +44,12 @@ export class ArtifactNotFoundError extends Error {
 
 // Wrong here is not cosmetic: a browser handed an mp4 labelled video/webm may
 // refuse to play it, and the label is baked into the object at upload time.
-function contentType(key: string): string {
+export function contentType(key: string): string {
   if (key.endsWith(".jsonl")) return "application/x-ndjson";
   if (key.endsWith(".mp4")) return "video/mp4";
   if (key.endsWith(".jpg")) return "image/jpeg";
+  if (key.endsWith(".m3u8")) return "application/vnd.apple.mpegurl";
+  if (key.endsWith(".ts")) return "video/mp2t";
   return "video/webm";
 }
 
@@ -160,6 +165,37 @@ class R2ArtifactStore implements ArtifactStore {
       await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
     } catch {}
   }
+
+  async readStream(key: string): Promise<NodeJS.ReadableStream> {
+    try {
+      const res = await this.client.send(
+        new GetObjectCommand({ Bucket: this.bucket, Key: key })
+      );
+      return res.Body as Readable;
+    } catch (err) {
+      if (err instanceof NoSuchKey || err instanceof NotFound) {
+        throw new ArtifactNotFoundError(key);
+      }
+      throw err;
+    }
+  }
+
+  async listPrefix(prefix: string): Promise<string[]> {
+    const keys: string[] = [];
+    let token: string | undefined;
+    do {
+      const res = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket,
+          Prefix: prefix,
+          ContinuationToken: token,
+        })
+      );
+      for (const o of res.Contents ?? []) if (o.Key) keys.push(o.Key);
+      token = res.IsTruncated ? res.NextContinuationToken : undefined;
+    } while (token);
+    return keys;
+  }
 }
 
 // The read half of the bot's local-disk fallback. Without it the write side
@@ -216,6 +252,31 @@ class LocalArtifactStore implements ArtifactStore {
     try {
       await unlink(path.join(this.dir, key));
     } catch {}
+  }
+
+  async readStream(key: string): Promise<NodeJS.ReadableStream> {
+    if (!(await this.exists(key))) throw new ArtifactNotFoundError(key);
+    return createReadStream(path.join(this.dir, key));
+  }
+
+  async listPrefix(prefix: string): Promise<string[]> {
+    const root = path.join(this.dir, prefix);
+    const walk = async (dir: string, base: string): Promise<string[]> => {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return [];
+      }
+      const out: string[] = [];
+      for (const e of entries) {
+        const rel = base ? `${base}/${e.name}` : e.name;
+        if (e.isDirectory()) out.push(...(await walk(path.join(dir, e.name), rel)));
+        else out.push(`${prefix}/${rel}`);
+      }
+      return out;
+    };
+    return walk(root, "");
   }
 }
 
