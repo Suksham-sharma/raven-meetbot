@@ -10,6 +10,30 @@ It is built as three small services plus a retrieval/agent layer:
 
 The interesting problems here aren't the CRUD — they're capturing per-speaker audio from a black-box SFU, turning messy transcripts into grounded structured memory, and answering questions in a way that cites its evidence or refuses. Those are written up in [Design decisions](#design-decisions) below.
 
+![A meeting in Raven, with its summary, chapters and the Ask box](docs/images/meeting.png)
+
+---
+
+## Screenshots
+
+These use the sample meetings in [`eval/seeds/`](eval/seeds).
+
+**Ask a question and get the moment it was said**
+
+![An answer in Raven with a citation opened to show the quote](docs/images/ask.png)
+
+**Approve a Linear issue or Slack recap before it goes out**
+
+![Actions Raven drafted from a meeting, each waiting for approval](docs/images/approvals.png)
+
+**Home, with recent meetings and open follow-ups**
+
+![The Raven home page](docs/images/home.png)
+
+**Landing page**
+
+![The Raven landing page](docs/images/landing.png)
+
 ---
 
 ## How it fits together
@@ -132,7 +156,7 @@ R2_BUCKET=meeting-recordings
 R2_REGION=auto
 ```
 
-`JWT_SECRET` must also be set in any real deployment (the dev default is intentionally insecure). See [config/index.ts](api-server/src/config/index.ts) for every knob.
+`JWT_SECRET` must also be set in any real deployment (the dev default is intentionally insecure). See [config/index.ts](api-server/src/platform/config/index.ts) for every knob.
 
 ### 2. Bring up infra and the API
 
@@ -319,3 +343,9 @@ docs/decisions.md     architecture decisions and the reasoning behind them
   and decision supersession across meetings.
 
 **Explicit non-goals:** GraphRAG, org/RBAC-level multi-tenancy, and per-meeting-type extraction schemas. See [docs/decisions.md](docs/decisions.md) for the architecture rationale.
+
+---
+
+## License
+
+[MIT](LICENSE)
