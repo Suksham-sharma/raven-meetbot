@@ -3,10 +3,18 @@
 import * as React from "react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Field } from "@/components/ui/field";
 import { AllowanceReached, useAllowance } from "@/components/raven/allowance";
-import { ApiError } from "@/lib/api";
+import { ApiError, type ReplyMode } from "@/lib/api";
+import { cn } from "@/lib/cn";
 import { useBotStatus, useJoinMeet } from "@/lib/queries";
+
+const REPLY_OPTIONS: { value: ReplyMode; label: string }[] = [
+  { value: "off", label: "Stay quiet" },
+  { value: "voice", label: "Answer out loud" },
+  { value: "chat", label: "Answer in chat" },
+];
 
 export function JoinMeetingDialog({
   open,
@@ -16,6 +24,8 @@ export function JoinMeetingDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const [url, setUrl] = React.useState("");
+  const [replies, setReplies] = React.useState<ReplyMode>("off");
+  const [liveNotes, setLiveNotes] = React.useState(false);
   const [err, setErr] = React.useState("");
   const [jobId, setJobId] = React.useState<string | null>(null);
   const [reached, setReached] = React.useState(false);
@@ -26,6 +36,8 @@ export function JoinMeetingDialog({
 
   function reset() {
     setUrl("");
+    setReplies("off");
+    setLiveNotes(false);
     setErr("");
     setJobId(null);
     setReached(false);
@@ -44,7 +56,7 @@ export function JoinMeetingDialog({
       return;
     }
     try {
-      const res = await join.mutateAsync({ url: url.trim() });
+      const res = await join.mutateAsync({ url: url.trim(), replies, liveNotes });
       setJobId(res.jobId);
     } catch (ex) {
       if (ex instanceof ApiError && ex.reason === "quota_exhausted") {
@@ -82,6 +94,52 @@ export function JoinMeetingDialog({
             error={err || undefined}
             autoFocus
           />
+          <fieldset>
+            <legend className="text-[13.5px] font-medium text-ink-1">
+              When someone says &ldquo;Hey Raven&rdquo;
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+              {REPLY_OPTIONS.map((option) => (
+                <label key={option.value} className="flex cursor-pointer items-center gap-2">
+                  <input
+                    type="radio"
+                    name="replies"
+                    value={option.value}
+                    checked={replies === option.value}
+                    onChange={() => setReplies(option.value)}
+                    className="peer sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "grid size-[17px] shrink-0 place-items-center rounded-full border bg-paper",
+                      "peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent",
+                      replies === option.value ? "border-accent" : "border-ink-3",
+                    )}
+                  >
+                    {replies === option.value && (
+                      <span className="size-[7px] rounded-full bg-accent" />
+                    )}
+                  </span>
+                  <span className="text-[14px] text-ink-1">{option.label}</span>
+                </label>
+              ))}
+            </div>
+            {replies !== "off" && (
+              <p className="mt-2 text-[13px] text-ink-3">
+                Anyone in the call can ask about your past meetings.
+              </p>
+            )}
+          </fieldset>
+          <label className="flex cursor-pointer items-start gap-2.5">
+            <Checkbox checked={liveNotes} onCheckedChange={setLiveNotes} className="mt-0.5" />
+            <span>
+              <span className="block text-[14px] text-ink-1">Post notes in the Meet chat</span>
+              <span className="mt-0.5 block text-[13px] text-ink-3">
+                Decisions and to-dos as they happen, and a summary at the end.
+              </span>
+            </span>
+          </label>
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" size="sm" onClick={close}>
               Cancel

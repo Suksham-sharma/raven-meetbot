@@ -83,6 +83,15 @@ function query(params: Record<string, string | number | undefined>): string {
   return s ? `?${s}` : "";
 }
 
+export type ReplyMode = "off" | "voice" | "chat";
+
+export interface JoinMeetRequest {
+  url: string;
+  botName?: string;
+  replies?: ReplyMode;
+  liveNotes?: boolean;
+}
+
 export const api = {
   me: () => request<Session>("/auth/me"),
 
@@ -168,10 +177,10 @@ export const api = {
       method: "POST",
     }),
 
-  joinMeet: (url: string, botName?: string) =>
+  joinMeet: (body: JoinMeetRequest) =>
     request<{ jobId: string; message: string }>("/join-meet", {
       method: "POST",
-      body: JSON.stringify({ url, botName }),
+      body: JSON.stringify(body),
     }),
 
   botStatus: (jobId: string) =>

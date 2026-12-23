@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { api, ApiError } from "./api";
+import { api, ApiError, type JoinMeetRequest } from "./api";
 import type { CalendarMode, CalendarResponse, OpenAction } from "./types";
 
 export const keys = {
@@ -285,7 +285,7 @@ export function useJoinMeet() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ url, botName }: { url: string; botName?: string }) => api.joinMeet(url, botName),
+    mutationFn: (body: JoinMeetRequest) => api.joinMeet(body),
     onSuccess: ({ jobId }, { url, botName }) => {
       queryClient.setQueryData(keys.botStatus(jobId), {
         jobId,

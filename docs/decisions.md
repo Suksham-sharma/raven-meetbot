@@ -138,6 +138,34 @@ should be checked against the logged phi values.
 
 ---
 
+## D8 — "Hey Raven" is answered through the orchestrator (2026-12-23)
+
+The bot listens for the wake phrase in the live Deepgram transcript, asks, and
+speaks the reply through its own microphone track. It is off unless the person
+sending the bot turns it on for that call, because anyone in the call can then
+ask about that person's past meetings.
+
+The bot container holds no API token and no owner id. It prints the question;
+the orchestrator adds the owner from the job, waits on the `in-call-ask` queue,
+and writes the reply into the container with a Docker exec. The `agent` worker
+process answers, so that worker must be running.
+
+- In-call answers are read-only. A request to add or send something is declined
+  aloud and still reaches the notes through the transcript.
+- An answer with no citation, and no basis in the live call, is not spoken.
+- Only speech from before the wake phrase goes in as live context. Including the
+  question itself made the model treat it as a topic of this call and refuse.
+- Raven's own voice is not in the recording, so the transcript holds the
+  question without the answer.
+- The bot searches before the model runs and hands it the results. Letting the
+  model choose its own searches took 5 to 8 seconds an answer; this takes 2 to 3.
+- Speech goes to Deepgram as raw PCM. The same audio in a WebM container came
+  back up to 2.4 seconds late.
+- Raven stops talking when the incoming audio gets loud, measured on the PCM
+  itself. Meet's own speaking indicator lagged by about 3 seconds.
+- With notes on, the bot asks for new decisions and to-dos every 15 seconds and
+  posts them in the Meet chat, where everyone in the call can see them.
+
 ## Failure modes
 
 | Failure | Covered by |
