@@ -10,13 +10,17 @@ It is built as three small services plus a retrieval/agent layer:
 
 The interesting problems here aren't the CRUD — they're capturing per-speaker audio from a black-box SFU, turning messy transcripts into grounded structured memory, and answering questions in a way that cites its evidence or refuses. Those are written up in [Design decisions](#design-decisions) below.
 
-![Raven's home page, with recent meetings, the Ask box and open follow-ups](docs/images/home.png)
+![Raven's landing page: a notetaker for your Google Meet calls](docs/images/landing.jpg)
 
 ---
 
 ## Screenshots
 
 The app shots use the sample meetings in [`eval/seeds/`](eval/seeds), with drawn thumbnails because those meetings have no video. The Meet chat comes from a scripted test call.
+
+**Home, with recent meetings, the Ask box and open follow-ups**
+
+![Raven's home page](docs/images/home.png)
 
 <table>
 <tr>
@@ -29,11 +33,22 @@ The app shots use the sample meetings in [`eval/seeds/`](eval/seeds), with drawn
 </tr>
 </table>
 
+**More of the landing page**
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/landing-call.jpg" alt="Landing page section: add Raven to the call, then click a note to hear who said it"></td>
+<td width="50%"><img src="docs/images/landing-ask.jpg" alt="Landing page section: ask what happened in any meeting"></td>
+</tr>
+</table>
+
 ---
 
 ## How it fits together
 
-![Three rows: during the call, after the call, and any time](docs/images/architecture.svg)
+[![Hand-drawn architecture: API server, orchestrator, bot, workers, queues, Postgres and R2](docs/images/architecture.png)](docs/images/architecture.png)
+
+To edit it, open [docs/architecture.excalidraw](docs/architecture.excalidraw) in Excalidraw.
 
 **During the call**, the orchestrator runs one bot container per meeting. When someone says "Hey Raven", the bot passes the question on, the agent worker answers it from past meetings and the current one, and the bot speaks the reply or posts it.
 
