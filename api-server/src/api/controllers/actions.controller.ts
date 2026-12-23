@@ -4,7 +4,8 @@ import systemConfig from "../../platform/config/index";
 import { db } from "../../platform/db/client";
 import { agentActions, meetings } from "../../platform/db/schema";
 import { getAdapter } from "../../domain/actions/registry";
-import { AdapterConfigError } from "../../domain/actions/adapter";
+import { AdapterConfigError, ExecuteResult } from "../../domain/actions/adapter";
+import { moveOpenAction, OPEN_STATUSES } from "../../domain/actions/claim";
 import {
   BadRequestError,
   ConflictError,
@@ -88,7 +89,7 @@ export const approveAction = asyncHandler(async (req: Request, res: Response) =>
   const [action] = await db.select().from(agentActions).where(eq(agentActions.id, id));
   if (!action) throw new NotFoundError(`action ${id} not found`);
   await assertActionOwned(action.meetingId, userId, id);
-  if (action.status !== "proposed" && action.status !== "failed") {
+  if (!OPEN_STATUSES.includes(action.status)) {
     throw new ConflictError(`action ${id} is ${action.status}, not approvable`);
   }
 
@@ -123,18 +124,12 @@ export const approveAction = asyncHandler(async (req: Request, res: Response) =>
     return;
   }
 
+  const claimed = await moveOpenAction(id, "executing");
+  if (!claimed) throw new ConflictError(`action ${id} is already being handled`);
+
+  let result: ExecuteResult;
   try {
-    const result = await adapter.execute(action.payload as never);
-    const [updated] = await db
-      .update(agentActions)
-      .set({
-        status: "executed",
-        result: { external_id: result.externalId ?? null, url: result.url ?? null, detail: result.detail ?? null },
-        executedAt: new Date(),
-      })
-      .where(eq(agentActions.id, id))
-      .returning();
-    res.status(200).json({ executed: true, action: serialize(updated) });
+    result = await adapter.execute(claimed.payload as never);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const [updated] = await db
@@ -146,7 +141,19 @@ export const approveAction = asyncHandler(async (req: Request, res: Response) =>
     res
       .status(status)
       .json({ executed: false, message, error: message, action: serialize(updated) });
+    return;
   }
+
+  const [updated] = await db
+    .update(agentActions)
+    .set({
+      status: "executed",
+      result: { external_id: result.externalId ?? null, url: result.url ?? null, detail: result.detail ?? null },
+      executedAt: new Date(),
+    })
+    .where(eq(agentActions.id, id))
+    .returning();
+  res.status(200).json({ executed: true, action: serialize(updated) });
 });
 
 export const rejectAction = asyncHandler(async (req: Request, res: Response) => {
@@ -157,14 +164,7 @@ export const rejectAction = asyncHandler(async (req: Request, res: Response) => 
   const [action] = await db.select().from(agentActions).where(eq(agentActions.id, id));
   if (!action) throw new NotFoundError(`action ${id} not found`);
   await assertActionOwned(action.meetingId, userId, id);
-  if (action.status !== "proposed" && action.status !== "failed") {
-    throw new ConflictError(`action ${id} is ${action.status}, not rejectable`);
-  }
-
-  const [updated] = await db
-    .update(agentActions)
-    .set({ status: "rejected" })
-    .where(eq(agentActions.id, id))
-    .returning();
+  const updated = await moveOpenAction(id, "rejected");
+  if (!updated) throw new ConflictError(`action ${id} is already handled, not rejectable`);
   res.status(200).json({ action: serialize(updated) });
 });

@@ -8,8 +8,10 @@ export const joinMeet = asyncHandler(async (req: Request, res: Response) => {
   const ownerId = req.userId;
   if (!ownerId) throw new UnauthorizedError();
 
-  const { url, botName, maxDurationMinutes } = req.body;
+  const { url, botName, maxDurationMinutes, title } = req.body;
   if (!url) throw new BadRequestError("Meeting URL is required");
+  if (title != null && typeof title !== "string") throw new BadRequestError("title must be a string");
+  if (title?.length > 200) throw new BadRequestError("title too long");
   await assertMeetingQuota(ownerId);
 
   const job = await meetQueue.add("join-meet", {
@@ -17,7 +19,7 @@ export const joinMeet = asyncHandler(async (req: Request, res: Response) => {
     botName: botName || "Shadow NoteTaker",
     maxDurationMinutes: maxDurationMinutes || null,
     ownerId,
-    title: null,
+    title: title?.trim() || null,
     scheduledStartMs: null,
     calendarScheduleId: null,
   });

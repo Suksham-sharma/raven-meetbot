@@ -1,8 +1,10 @@
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "../../platform/db/client";
 import { actionItems, chapters, chunks, decisions, meetings } from "../../platform/db/schema";
 import type { JsonSchema, ToolSpec } from "../../platform/llm/provider";
 import { hybridSearch } from "../search/hybridSearch";
+import { findDeadlines, resolveDueDate } from "./dueDate";
 
 const isoDate = (d: Date | null) => (d ? d.toISOString() : null);
 
@@ -137,6 +139,7 @@ async function searchTranscript(
     start_s: h.startS,
     end_s: h.endS,
     text: h.text,
+    deadlines: findDeadlines(h.text, h.meetingDate),
   }));
 }
 
@@ -157,6 +160,14 @@ const searchStructuredSchema: JsonSchema = {
     limit: { type: "integer", description: "max records to return (default 50, max 100)" },
   },
 };
+
+function matchesRecord(query: string, text: AnyPgColumn, evidence: AnyPgColumn) {
+  return or(
+    ilike(text, `%${query}%`),
+    ilike(evidence, `%${query}%`),
+    sql`to_tsvector('english', ${text} || ' ' || coalesce(${evidence}, '')) @@ plainto_tsquery('english', ${query})`
+  );
+}
 
 const STRUCTURED_MAX = 100;
 const STRUCTURED_DEFAULT = 50;
@@ -184,7 +195,7 @@ async function searchStructured(
     if (meetingType) conds.push(eq(meetings.type, meetingType));
     if (a.query) {
       conds.push(
-        or(ilike(decisions.text, `%${a.query}%`), ilike(decisions.evidenceQuote, `%${a.query}%`))
+        matchesRecord(a.query, decisions.text, decisions.evidenceQuote)
       );
     }
     const where = conds.length ? and(...conds) : undefined;
@@ -233,7 +244,7 @@ async function searchStructured(
     if (a.owner) conds.push(ilike(actionItems.owner, `%${a.owner}%`));
     if (a.query) {
       conds.push(
-        or(ilike(actionItems.text, `%${a.query}%`), ilike(actionItems.evidenceQuote, `%${a.query}%`))
+        matchesRecord(a.query, actionItems.text, actionItems.evidenceQuote)
       );
     }
     const where = conds.length ? and(...conds) : undefined;
@@ -270,6 +281,7 @@ async function searchStructured(
         text: r.text,
         owner: r.owner,
         due: r.due,
+        due_date: resolveDueDate(r.due, r.date),
         evidence_quote: r.evidence,
         speaker: r.speaker,
         start_s: r.startS,
@@ -288,6 +300,11 @@ async function searchStructured(
     ...(truncated
       ? {
           hint: `Showing the ${rows.length} most recent of ${totalMatched} matching records. Narrow with owner, meeting_type, a date range (via list_meetings then meeting_id), or a query keyword to reach the rest.`,
+        }
+      : {}),
+    ...(totalMatched === 0 && a.query
+      ? {
+          hint: "No record contains all of those words. Before refusing, call search_transcript with the user's question.",
         }
       : {}),
     rows,
@@ -360,6 +377,7 @@ async function fetchMeeting(
       start_s: c.startS,
       speaker: c.speaker,
       text: c.text,
+      deadlines: findDeadlines(c.text, m.startedAt),
     })),
   };
 }

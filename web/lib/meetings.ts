@@ -32,7 +32,7 @@ export function toRow(m: MeetingSummary): Meeting {
     durationS: m.duration_s,
     participants: m.participants,
     state: meetingState(m),
-    stateDetail: m.status_error ?? undefined,
+    stateDetail: m.status === "failed" ? "Processing failed" : undefined,
     summary: m.summary,
     poster: m.poster_url ?? undefined,
   };
