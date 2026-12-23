@@ -32,54 +32,55 @@ export function MeetingRow({
   const untitled = meeting.title == null;
 
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-current={selected || undefined}
-      aria-label={rowLabel(meeting, title)}
+    <div
       className={cn(
-        "group flex w-full items-center gap-4 rounded-md p-3 text-left",
+        "group flex w-full items-center gap-4 rounded-md pr-3",
         "transition-colors duration-150 ease-out",
         "hover:bg-card",
         selected && "bg-accent-tint",
       )}
     >
-      <span aria-hidden="true" className="contents">
-        <Thumb meeting={meeting} />
-      </span>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-current={selected || undefined}
+        aria-label={rowLabel(meeting, title)}
+        className="flex min-w-0 flex-1 items-center gap-4 rounded-md py-3 pl-3 text-left"
+      >
+        <span aria-hidden="true" className="contents">
+          <Thumb meeting={meeting} />
+        </span>
 
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span
-          className={cn(
-            "truncate text-[15.5px] tracking-[-0.011em]",
-            untitled ? "font-normal text-ink-3" : "font-medium text-ink-1",
-          )}
-        >
-          {title}
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span
+            className={cn(
+              "truncate text-[15.5px] tracking-[-0.011em]",
+              untitled ? "font-normal text-ink-3" : "font-medium text-ink-1",
+            )}
+          >
+            {title}
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-3">
+            {meeting.state !== "ok" && (
+              <>
+                <StatusFlag state={meeting.state} detail={meeting.stateDetail} />
+                <span className="text-ink-3 opacity-50">·</span>
+              </>
+            )}
+            <span className="truncate">{secondary(meeting)}</span>
+          </span>
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-ink-3">
-          {meeting.state !== "ok" && (
-            <>
-              <StatusFlag state={meeting.state} detail={meeting.stateDetail} />
-              <span className="text-ink-3 opacity-50">·</span>
-            </>
-          )}
-          <span className="truncate">{secondary(meeting)}</span>
-        </span>
-      </span>
+      </button>
       {meeting.state === "failed" && onRetry && (
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onRetry();
-          }}
+          onClick={onRetry}
           className="shrink-0 rounded-md border border-rule bg-paper px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-card"
         >
           Retry
         </button>
       )}
-    </button>
+    </div>
   );
 }
 
