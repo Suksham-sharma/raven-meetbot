@@ -175,7 +175,7 @@ export const api = {
     }),
 
   botStatus: (jobId: string) =>
-    request<{ jobId: string; status: string; meetingUrl: string; botName: string; timeline: { state: string; timestamp: string }[] }>(
+    request<{ jobId: string; status: string; meetingUrl: string; botName: string; timeline: { state: string; timestamp: string; reason?: string }[] }>(
       `/bots/${encodeURIComponent(jobId)}/status`
     ),
 

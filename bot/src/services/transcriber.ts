@@ -181,7 +181,9 @@ class Transcriber {
     await this.flushToSink();
 
     if (this.transcriptSink) {
-      await this.transcriptSink.complete();
+      await this.transcriptSink
+        .complete()
+        .catch((err) => console.warn("[Transcriber] Transcript not stored:", err.message));
     }
 
     console.log(

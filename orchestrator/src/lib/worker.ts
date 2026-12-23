@@ -94,6 +94,10 @@ const processJob = async (job: Job<MeetBotJob>) => {
           reason: `container exited unexpectedly (code ${exitCode})`,
         });
       }
+      const failure = timeline[timeline.length - 1];
+      if (failure.retryable === false) {
+        throw new UnrecoverableError(String(failure.reason));
+      }
       throw new Error(`Bot container exited with code ${exitCode}`);
     }
 

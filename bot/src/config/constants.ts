@@ -24,7 +24,9 @@ export const MEET_SELECTORS = {
   MIC_BUTTON: '[aria-label*="microphone" i]',
   CAMERA_BUTTON: '[aria-label*="camera" i]',
 
-  NAME_INPUT: 'input[aria-label="Your name"]',
+  NAME_INPUT: 'input[aria-label="Your name"], input[aria-label="Enter your name"]',
+
+  GUEST_BUTTON: "Continue as guest",
 
   JOIN_BUTTONS: ["Join now", "Ask to join"],
 
@@ -64,6 +66,7 @@ export const MEET_SELECTORS = {
 export const TIMEOUTS = {
   NAVIGATION_TIMEOUT: 30_000,
   VALIDATION_WAIT: 5_000,
+  GUEST_NAME_WAIT: 10_000,
   JOIN_ATTEMPT_INTERVAL: 2_000,
   MAX_JOIN_ATTEMPTS: 30,
   ADMISSION_TIMEOUT: 5 * 60_000,
