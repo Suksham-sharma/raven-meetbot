@@ -48,6 +48,19 @@ export const agentQueue = queueManager.agentQueue;
 export const controlQueue = queueManager.controlQueue;
 export const calendarQueue = queueManager.calendarQueue;
 
+export const IN_CALL_QUEUE = "in-call-ask";
+
+export const REPLY_MODES = ["off", "voice", "chat"] as const;
+export type ReplyMode = (typeof REPLY_MODES)[number];
+
+export interface InCallRequest {
+  kind: "ask" | "notes" | "summary";
+  ownerId: string;
+  text: string;
+  transcript: string;
+  notes: string[];
+}
+
 export interface MemoryJob {
   meetingId: string;
   ownerId?: string | null;

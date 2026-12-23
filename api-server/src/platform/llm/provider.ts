@@ -42,5 +42,6 @@ export interface ChatProvider {
     messages: ChatMessage[];
     tools?: ToolSpec[];
     temperature?: number;
+    model?: string;
   }): Promise<ChatTurn>;
 }
