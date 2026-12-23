@@ -16,7 +16,10 @@ class SpeakerTimeline {
   private started = false;
   private stopped = false;
 
-  constructor(meetingId: string) {
+  constructor(
+    meetingId: string,
+    private readonly onEvent: (line: string) => void = () => {}
+  ) {
     this.key = `${meetingId}.speakers.jsonl`;
     this.uploader = createStorageSink(this.key);
   }
@@ -28,6 +31,7 @@ class SpeakerTimeline {
       if (this.stopped) return;
       this.events++;
       this.buffer.push(line);
+      this.onEvent(line);
       if (this.buffer.length >= FLUSH_AT_LINES) this.flush();
     });
 

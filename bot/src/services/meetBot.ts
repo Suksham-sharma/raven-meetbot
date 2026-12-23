@@ -9,9 +9,13 @@ import {
 } from "../config/constants";
 import { checkGoogleSession, LOGIN_EXPIRED_HINT } from "./googleSession";
 import { createStorageSink, StorageSink } from "./storageSink";
-import Transcriber from "./transcriber";
+import Transcriber, { SPEECH_SAMPLE_RATE } from "./transcriber";
 import SpeakerTimeline from "./speakerTimeline";
+import CallAssistant from "./callAssistant";
+import { LiveSpeakers } from "./liveSpeakers";
+import { VoiceActivity } from "./voiceActivity";
 import { installPcTap } from "../browser/pcTap";
+import { installVoiceOut } from "../browser/voiceOut";
 
 type BotState =
   | "joining_meeting"
@@ -25,6 +29,9 @@ type BotState =
   | "timeout"
   | "finalizing_upload"
   | "complete";
+
+const RECENTLY_MS = 6_000;
+const ASSISTANT_ON = botConfig.REPLY_MODE !== "off" || botConfig.LIVE_NOTES;
 
 class MeetBot {
   private browser: Browser | null = null;
@@ -40,6 +47,9 @@ class MeetBot {
   private recordingSink: StorageSink | null = null;
   private transcriber: Transcriber | null = null;
   private speakerTimeline: SpeakerTimeline | null = null;
+  private assistant: CallAssistant | null = null;
+  private speakers = new LiveSpeakers([botConfig.BOT_NAME]);
+  private voiceActivity = new VoiceActivity(() => this.assistant?.someoneIsTalking());
   private hadOtherParticipants = false;
 
   constructor() {
@@ -123,6 +133,7 @@ class MeetBot {
     });
 
     await installPcTap(this.context);
+    if (ASSISTANT_ON) await installVoiceOut(this.context);
 
     this.page = await this.context.newPage();
   }
@@ -306,7 +317,12 @@ class MeetBot {
 
     const useTranscription = Boolean(botConfig.DEEPGRAM_API_KEY);
     if (useTranscription) {
-      this.transcriber = new Transcriber(this.meetingId);
+      this.transcriber = new Transcriber(
+        this.meetingId,
+        ASSISTANT_ON
+          ? (text, isFinal) => this.assistant?.hear(text, isFinal)
+          : undefined
+      );
       await this.transcriber.start();
     }
 
@@ -321,6 +337,7 @@ class MeetBot {
       if (this.transcriber) {
         const buffer = Buffer.from(base64Data, "base64");
         this.transcriber.sendAudio(buffer);
+        if (this.assistant) this.voiceActivity.hear(buffer);
       }
     });
 
@@ -337,7 +354,7 @@ class MeetBot {
     const hasTranscription = useTranscription;
 
     try {
-      await page.evaluate(async (enableTranscription: boolean) => {
+      await page.evaluate(async ({ enableTranscription, speechSampleRate }) => {
         console.log("Browser: Starting composite stream capture...");
 
         const displayStream = await navigator.mediaDevices.getDisplayMedia({
@@ -430,36 +447,29 @@ class MeetBot {
         window._recordingStream = compositeStream;
 
         if (enableTranscription && destination.stream.getAudioTracks().length > 0) {
-          const audioRecorder = new MediaRecorder(destination.stream, {
-            mimeType: "audio/webm;codecs=opus",
+          const speechCtx = new AudioContext({
+            sampleRate: speechSampleRate,
+            latencyHint: "interactive",
           });
-
-          let audioWriteChain = Promise.resolve();
-
-          audioRecorder.ondataavailable = (e: BlobEvent) => {
-            if (e.data.size > 0) {
-              audioWriteChain = audioWriteChain.then(async () => {
-                const buffer = await e.data.arrayBuffer();
-                const bytes = new Uint8Array(buffer);
-                let binary = "";
-                for (let i = 0; i < bytes.length; i++) {
-                  binary += String.fromCharCode(bytes[i]);
-                }
-                window.__sendAudioChunk(btoa(binary));
-              });
-            }
+          await speechCtx.resume();
+          const tap = speechCtx.createScriptProcessor(512, 1, 1);
+          tap.onaudioprocess = (e) => {
+            const samples = e.inputBuffer.getChannelData(0);
+            const pcm = new DataView(new ArrayBuffer(samples.length * 2));
+            samples.forEach((sample, n) =>
+              pcm.setInt16(n * 2, Math.max(-1, Math.min(1, sample)) * 0x7fff, true)
+            );
+            window.__sendAudioChunk(
+              btoa(String.fromCharCode(...new Uint8Array(pcm.buffer)))
+            );
           };
-
-          audioRecorder.onstop = () => {
-            console.log("Browser: Audio MediaRecorder stopped");
-          };
-
-          audioRecorder.start(250);
-          console.log("Browser: Audio MediaRecorder started (for transcription)");
-
-          window._audioRecorder = audioRecorder;
+          speechCtx.createMediaStreamSource(destination.stream).connect(tap);
+          tap.connect(speechCtx.destination);
+          window._speechCtx = speechCtx;
+          window._speechTap = tap;
+          console.log("Browser: Speech capture started (for transcription)");
         }
-      }, hasTranscription);
+      }, { enableTranscription: hasTranscription, speechSampleRate: SPEECH_SAMPLE_RATE });
 
       this.isRecording = true;
       this.startTime = Date.now();
@@ -467,7 +477,9 @@ class MeetBot {
       // timeline failure must never take the recording down
       if (botConfig.SPEAKER_TIMELINE) {
         try {
-          this.speakerTimeline = new SpeakerTimeline(this.meetingId);
+          this.speakerTimeline = new SpeakerTimeline(this.meetingId, (line) =>
+            this.speakers.handle(line)
+          );
           await this.speakerTimeline.start(page, this.startTime);
         } catch (err) {
           console.error(
@@ -479,6 +491,14 @@ class MeetBot {
             this.speakerTimeline = null;
           }
         }
+      }
+
+      if (ASSISTANT_ON) {
+        this.assistant = new CallAssistant(
+          page,
+          () => this.liveTranscript(),
+          () => this.speakers.nameBetween(Date.now() - RECENTLY_MS, Date.now())
+        );
       }
 
       this.reportStatus("recording");
@@ -493,6 +513,19 @@ class MeetBot {
       }
       throw err;
     }
+  }
+
+  private liveTranscript(): string {
+    const transcriber = this.transcriber;
+    if (!transcriber) return "";
+    return transcriber
+      .getSegments()
+      .map((segment) => {
+        const { startMs, endMs } = transcriber.spokenAt(segment);
+        const name = this.speakers.nameBetween(startMs, endMs) ?? `Speaker ${segment.speaker + 1}`;
+        return `${name}: ${segment.text}`;
+      })
+      .join("\n");
   }
 
   private async monitorAndAutoExit(): Promise<void> {
@@ -655,14 +688,12 @@ class MeetBot {
 
   private async cleanup(): Promise<void> {
     console.log("[Bot] Cleaning up...");
+    this.assistant?.stop();
 
     if (this.isRecording && this.page) {
       try {
         await this.page.evaluate(async (stopWait: number) => {
-          const audioRecorder = window._audioRecorder;
-          if (audioRecorder && audioRecorder.state !== "inactive") {
-            audioRecorder.stop();
-          }
+          void window._speechCtx?.close();
 
           const recorder = window._mediaRecorder;
           if (recorder && recorder.state !== "inactive") {

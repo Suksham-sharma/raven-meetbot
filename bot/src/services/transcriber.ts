@@ -2,7 +2,7 @@ import { DeepgramClient, type Deepgram } from "@deepgram/sdk";
 import botConfig from "../config";
 import { createStorageSink, StorageSink } from "./storageSink";
 
-interface TranscriptSegment {
+export interface TranscriptSegment {
   speaker: number;
   text: string;
   start: number;
@@ -15,6 +15,8 @@ type V1Socket = Awaited<
   ReturnType<InstanceType<typeof DeepgramClient>["listen"]["v1"]["connect"]>
 >;
 
+export const SPEECH_SAMPLE_RATE = 16_000;
+
 class Transcriber {
   private client: DeepgramClient;
   private connection: V1Socket | null = null;
@@ -23,9 +25,13 @@ class Transcriber {
   private jsonlBuffer: string[] = [];
   private flushTimer: ReturnType<typeof setInterval> | null = null;
   private connected = false;
+  private audioStartedAt = 0;
   private meetingId: string;
 
-  constructor(meetingId: string) {
+  constructor(
+    meetingId: string,
+    private readonly onSpeech?: (text: string, isFinal: boolean) => void
+  ) {
     this.client = new DeepgramClient({ apiKey: botConfig.DEEPGRAM_API_KEY });
     this.meetingId = meetingId;
   }
@@ -34,19 +40,16 @@ class Transcriber {
     this.transcriptSink = createStorageSink(`${this.meetingId}.transcript.jsonl`);
     await this.transcriptSink.init();
 
-    // The browser sends audio/webm;codecs=opus chunks (a WebM-CONTAINERIZED Opus
-    // stream from MediaRecorder). Do NOT declare encoding/sample_rate — that tells
-    // Deepgram the bytes are raw Opus and breaks its container detection, so it
-    // decodes nothing, emits no transcript, idle-times-out, and reconnect-loops.
-    // Omitting them lets Deepgram auto-detect the WebM/Opus container from the
-    // stream header (the standard MediaRecorder -> Deepgram-live path).
     this.connection = await this.client.listen.v1.connect({
       Authorization: `Token ${botConfig.DEEPGRAM_API_KEY}`,
       model: "nova-3",
+      encoding: "linear16",
+      sample_rate: SPEECH_SAMPLE_RATE,
       language: "en",
       punctuate: "true",
       diarize: "true",
-      interim_results: "false",
+      interim_results: this.onSpeech ? "true" : "false",
+      ...(this.onSpeech ? { keyterm: ["Raven", ...botConfig.KNOWN_NAMES], endpointing: 200 } : {}),
     });
 
     this.connection.on("open", () => {
@@ -80,6 +83,7 @@ class Transcriber {
   sendAudio(chunk: Buffer): void {
     if (!this.connected || !this.connection) return;
 
+    this.audioStartedAt ||= Date.now();
     try {
       this.connection.sendMedia(chunk);
     } catch (err) {
@@ -93,6 +97,9 @@ class Transcriber {
     if (!alt?.transcript) return;
 
     const isFinal = Boolean(data.is_final);
+    this.onSpeech?.(alt.transcript, isFinal);
+    if (!isFinal) return;
+
     const words = alt.words ?? [];
 
     if (words.length > 0) {
@@ -194,6 +201,13 @@ class Transcriber {
 
   getSegments(): TranscriptSegment[] {
     return this.segments;
+  }
+
+  spokenAt(segment: TranscriptSegment): { startMs: number; endMs: number } {
+    return {
+      startMs: Math.round(this.audioStartedAt + segment.start * 1000),
+      endMs: Math.round(this.audioStartedAt + segment.end * 1000),
+    };
   }
 
   getProcessedSeconds(): number {

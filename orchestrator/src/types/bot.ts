@@ -4,6 +4,9 @@ export interface MeetBotJob {
   maxDurationMinutes: number | null;
   ownerId?: string | null;
   title?: string | null;
+  replies?: "off" | "voice" | "chat";
+  liveNotes?: boolean;
+  knownNames?: string[];
   scheduledStartMs?: number | null;
   calendarScheduleId?: number | null;
 }
@@ -14,6 +17,14 @@ export interface StatusEvent {
   recording?: string;
   speakers?: string;
   [key: string]: unknown;
+}
+
+export interface BotQuestion {
+  id: string;
+  kind: "ask" | "notes" | "summary";
+  text: string;
+  transcript: string;
+  notes: string[];
 }
 
 export interface BotMetrics {

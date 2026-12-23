@@ -1,5 +1,6 @@
-import { Worker, Queue, Processor, WorkerOptions } from "bullmq";
+import { Worker, Queue, QueueEvents, Processor, WorkerOptions } from "bullmq";
 import systemConfig from "../config";
+import type { BotQuestion } from "../types/bot";
 
 export interface DiarizeJob {
   meetingId: string;
@@ -9,6 +10,13 @@ export interface DiarizeJob {
   title?: string | null;
   scheduledStartMs?: number | null;
 }
+
+export interface InCallRequest extends Omit<BotQuestion, "id"> {
+  ownerId: string;
+}
+
+const IN_CALL_QUEUE = "in-call-ask";
+const IN_CALL_TIMEOUT_MS = 45_000;
 
 export interface TranscodeJob {
   meetingId: string;
@@ -24,6 +32,8 @@ class RedisManager {
   private diarizeQueue: Queue;
   private transcodeQueue: Queue;
   private controlQueue: Queue;
+  private inCallQueue: Queue;
+  private inCallEvents: QueueEvents;
 
   private constructor() {
     const connection = { url: systemConfig.REDIS_URL };
@@ -40,6 +50,11 @@ class RedisManager {
     // never delays the transcript.
     this.transcodeQueue = new Queue("transcode", { connection, defaultJobOptions });
     this.controlQueue = new Queue("bot-control", { connection });
+    this.inCallQueue = new Queue(IN_CALL_QUEUE, {
+      connection,
+      defaultJobOptions: { attempts: 1, removeOnComplete: { age: 60 }, removeOnFail: { age: 60 } },
+    });
+    this.inCallEvents = new QueueEvents(IN_CALL_QUEUE, { connection });
   }
 
   static getInstance(): RedisManager {
@@ -77,6 +92,11 @@ class RedisManager {
     }
   }
 
+  async askInCall(request: InCallRequest): Promise<string> {
+    const job = await this.inCallQueue.add(request.kind, request);
+    return job.waitUntilFinished(this.inCallEvents, IN_CALL_TIMEOUT_MS);
+  }
+
   createWorker(processor: Processor, options?: Omit<WorkerOptions, "connection">) {
     return new Worker("gmeet-bot", processor, {
       connection: { url: systemConfig.REDIS_URL },
@@ -99,6 +119,8 @@ class RedisManager {
     await this.diarizeQueue.close();
     await this.transcodeQueue.close();
     await this.controlQueue.close();
+    await this.inCallQueue.close();
+    await this.inCallEvents.close();
     console.log("[RedisManager] Queue closed");
   }
 }

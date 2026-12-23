@@ -6,6 +6,7 @@ import {
   MeetBotJob,
   StatusEvent,
   BotMetrics,
+  BotQuestion,
   TERMINAL_STATES,
   POST_JOIN_STATES,
 } from "../types/bot";
@@ -13,6 +14,23 @@ import systemConfig from "../config";
 
 const STATUS_PREFIX = "[BOT_STATUS] ";
 const METRICS_PREFIX = "[BOT_METRICS] ";
+const QUESTION_PREFIX = "[BOT_QUESTION] ";
+
+async function handleQuestion(
+  line: string,
+  allowed: { ownerId: string; questions: boolean },
+  deliverAnswer: (id: string, reply: string | null) => Promise<void>
+): Promise<void> {
+  const { id, kind, text, transcript, notes } = JSON.parse(line) as BotQuestion;
+  if (kind === "ask" && !allowed.questions) return;
+  const reply = await redisManager
+    .askInCall({ ownerId: allowed.ownerId, kind, text, transcript, notes })
+    .catch((err) => {
+      console.error(`[Worker] In-call ${kind} failed:`, err.message);
+      return null;
+    });
+  await deliverAnswer(id, reply);
+}
 
 const processJob = async (job: Job<MeetBotJob>) => {
   const {
@@ -22,7 +40,11 @@ const processJob = async (job: Job<MeetBotJob>) => {
     ownerId,
     title,
     scheduledStartMs,
+    replies = "off",
+    liveNotes = false,
+    knownNames,
   } = job.data;
+  const assistantOn = Boolean(ownerId) && (replies !== "off" || liveNotes);
 
   if (
     scheduledStartMs &&
@@ -59,12 +81,15 @@ const processJob = async (job: Job<MeetBotJob>) => {
   await sync({ state: "dispatched", timestamp: new Date().toISOString() });
 
   try {
-    const { stdout, wait } = await dockerManager.spawnBot({
+    const { stdout, deliverAnswer, wait } = await dockerManager.spawnBot({
       url,
       botName,
       maxDurationMinutes,
       jobId: job.id!,
       scheduledStartMs,
+      replies: ownerId ? replies : "off",
+      liveNotes: Boolean(ownerId && liveNotes),
+      knownNames,
     });
 
     const rl = createInterface({ input: stdout });
@@ -76,6 +101,16 @@ const processJob = async (job: Job<MeetBotJob>) => {
           if (typeof event.speakers === "string") speakers = event.speakers;
           await sync(event);
         } catch {}
+      } else if (line.startsWith(QUESTION_PREFIX)) {
+        if (assistantOn && ownerId) {
+          handleQuestion(
+            line.slice(QUESTION_PREFIX.length),
+            { ownerId, questions: replies !== "off" },
+            deliverAnswer
+          ).catch((err) =>
+            console.error("[Worker] Could not handle in-call question:", err.message)
+          );
+        }
       } else if (line.startsWith(METRICS_PREFIX)) {
         try {
           metrics = JSON.parse(line.slice(METRICS_PREFIX.length)) as BotMetrics;

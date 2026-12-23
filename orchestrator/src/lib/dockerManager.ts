@@ -2,16 +2,22 @@ import Docker from "dockerode";
 import { PassThrough } from "stream";
 import systemConfig from "../config";
 
+const ANSWERS_DIR = "/tmp/raven-answers";
+
 interface BotContainerOptions {
   url: string;
   botName: string;
   maxDurationMinutes: number | null;
   jobId: string;
   scheduledStartMs?: number | null;
+  replies?: "off" | "voice" | "chat";
+  liveNotes?: boolean;
+  knownNames?: string[];
 }
 
 interface SpawnResult {
   stdout: PassThrough;
+  deliverAnswer: (id: string, reply: string | null) => Promise<void>;
   wait: () => Promise<number>;
 }
 
@@ -35,7 +41,7 @@ class DockerManager {
   }
 
   async spawnBot(options: BotContainerOptions): Promise<SpawnResult> {
-    const { url, botName, maxDurationMinutes, jobId, scheduledStartMs } = options;
+    const { url, botName, maxDurationMinutes, jobId, scheduledStartMs, replies = "off", liveNotes = false, knownNames = [] } = options;
 
     const env = [
       `MEET_URL=${url}`,
@@ -48,6 +54,10 @@ class DockerManager {
 
     if (scheduledStartMs) {
       env.push(`SCHEDULED_START_MS=${scheduledStartMs}`);
+    }
+
+    if (replies !== "off" || liveNotes) {
+      env.push(`REPLY_MODE=${replies}`, `LIVE_NOTES=${liveNotes}`, `ANSWERS_DIR=${ANSWERS_DIR}`, `KNOWN_NAMES=${knownNames.join(",")}`);
     }
 
     if (systemConfig.R2_ENDPOINT) {
@@ -117,7 +127,16 @@ class DockerManager {
       return StatusCode;
     };
 
-    return { stdout, wait };
+    const deliverAnswer = async (id: string, reply: string | null): Promise<void> => {
+      if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error("invalid question id");
+      const path = `${ANSWERS_DIR}/${id}`;
+      const exec = await container.exec({
+        Cmd: ["sh", "-c", 'printf "%s" "$1" > "$2.tmp" && mv "$2.tmp" "$2"', "sh", JSON.stringify({ reply }), path],
+      });
+      await exec.start({ Detach: true });
+    };
+
+    return { stdout, deliverAnswer, wait };
   }
 
   async stopByJobId(jobId: string): Promise<boolean> {
