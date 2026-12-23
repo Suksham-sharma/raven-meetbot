@@ -54,6 +54,7 @@ const systemConfig = {
   OPENAI_EXTRACT_MODEL: process.env.OPENAI_EXTRACT_MODEL || "gpt-5.4-mini",
   OPENAI_EMBED_MODEL: process.env.OPENAI_EMBED_MODEL || "text-embedding-3-small",
   OPENAI_ASK_MODEL: process.env.OPENAI_ASK_MODEL || "gpt-4o-mini",
+  OPENAI_LIVE_MODEL: process.env.OPENAI_LIVE_MODEL || "gpt-5.4-mini",
   OPENAI_JUDGE_MODEL: process.env.OPENAI_JUDGE_MODEL || "gpt-4o-mini",
   OPENAI_GEN_MODEL: process.env.OPENAI_GEN_MODEL || "gpt-4o-mini",
   OPENAI_PROPOSE_MODEL: process.env.OPENAI_PROPOSE_MODEL || "gpt-4o-mini",

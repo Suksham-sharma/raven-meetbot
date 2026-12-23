@@ -22,6 +22,10 @@ export const MEET_SELECTORS = {
   DISMISS_BUTTONS: ["Dismiss", "Got it", "OK", "Close"],
 
   MIC_BUTTON: '[aria-label*="microphone" i]',
+  MIC_TOGGLE: {
+    on: 'button[aria-label^="Turn on microphone" i]',
+    off: 'button[aria-label^="Turn off microphone" i]',
+  },
   CAMERA_BUTTON: '[aria-label*="camera" i]',
 
   NAME_INPUT: 'input[aria-label="Your name"], input[aria-label="Enter your name"]',
@@ -59,6 +63,10 @@ export const MEET_SELECTORS = {
     "The meeting has ended",
     "Return to home screen",
   ],
+
+  CHAT_BUTTON: 'button[aria-label*="Chat with everyone" i]',
+  CHAT_INPUT: 'textarea[aria-label="Send a message"]',
+  CHAT_RESEND: 'button[aria-label="Resend"]',
 
   LEAVE_BUTTON: '[aria-label="Leave call"]',
 };

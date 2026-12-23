@@ -71,6 +71,7 @@ class OpenAIProvider implements LLMProvider, EmbeddingProvider, ChatProvider {
     messages: ChatMessage[];
     tools?: ToolSpec[];
     temperature?: number;
+    model?: string;
   }): Promise<ChatTurn> {
     const tools: ChatCompletionTool[] | undefined = args.tools?.map((t) => ({
       type: "function",
@@ -78,7 +79,7 @@ class OpenAIProvider implements LLMProvider, EmbeddingProvider, ChatProvider {
     }));
 
     const resp = await this.client.chat.completions.create({
-      model: systemConfig.OPENAI_ASK_MODEL,
+      model: args.model ?? systemConfig.OPENAI_ASK_MODEL,
       temperature: args.temperature ?? 0,
       messages: args.messages.map(toOpenAIMessage),
       tools,
