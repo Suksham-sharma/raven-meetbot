@@ -122,11 +122,12 @@ class R2Uploader {
       return this.key;
     }
 
+    await this.flushPromise;
     await this.flushRemainder();
 
     if (this.parts.length === 0) {
       await this.abort();
-      return this.key;
+      throw new Error(`Nothing was uploaded for ${this.key}`);
     }
 
     this.parts.sort((a, b) => (a.PartNumber ?? 0) - (b.PartNumber ?? 0));
