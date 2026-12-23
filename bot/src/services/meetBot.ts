@@ -7,6 +7,7 @@ import {
   TIMEOUTS,
   VIEWPORT,
 } from "../config/constants";
+import { checkGoogleSession, LOGIN_EXPIRED_HINT } from "./googleSession";
 import { createStorageSink, StorageSink } from "./storageSink";
 import Transcriber from "./transcriber";
 import SpeakerTimeline from "./speakerTimeline";
@@ -29,6 +30,8 @@ class MeetBot {
   private browser: Browser | null = null;
   private context: BrowserContext | null = null;
   private page: Page | null = null;
+  private hasAuthState = false;
+  private loginExpired = false;
   private isRecording = false;
   private startTime: number = 0;
   private shouldStop = false;
@@ -63,6 +66,7 @@ class MeetBot {
     try {
       this.reportStatus("joining_meeting");
       await this.launchBrowser();
+      await this.fallBackToGuestIfSignedOut();
       await this.validateMeeting();
       await this.attemptJoin();
       await this.waitForAdmission();
@@ -70,8 +74,15 @@ class MeetBot {
       await this.startRecording();
       await this.monitorAndAutoExit();
     } catch (err) {
+      if (this.shouldStop && this.isRecording) {
+        console.log("[Bot] Asked to stop, saving the recording");
+        return;
+      }
       const message = err instanceof Error ? err.message : String(err);
-      this.reportStatus("error", { reason: message });
+      this.reportStatus("error", {
+        reason: this.loginExpired ? `${message}. ${LOGIN_EXPIRED_HINT}` : message,
+        retryable: !this.loginExpired,
+      });
       throw err;
     } finally {
       await this.cleanup();
@@ -90,24 +101,42 @@ class MeetBot {
       args: CHROME_ARGS,
     });
 
-    const hasAuthState =
-      botConfig.AUTH_STATE_PATH && existsSync(botConfig.AUTH_STATE_PATH);
-    if (hasAuthState) {
+    this.hasAuthState = Boolean(
+      botConfig.AUTH_STATE_PATH && existsSync(botConfig.AUTH_STATE_PATH)
+    );
+    if (this.hasAuthState) {
       console.log(`[Bot] Using Google session from ${botConfig.AUTH_STATE_PATH}`);
     } else {
       console.log("[Bot] No auth state found — joining anonymously");
     }
 
+    await this.openContext(this.hasAuthState ? botConfig.AUTH_STATE_PATH : undefined);
+    console.log("[Bot] Browser launched");
+  }
+
+  private async openContext(storageState?: string): Promise<void> {
+    if (!this.browser) throw new Error("Browser not initialized");
     this.context = await this.browser.newContext({
       permissions: ["camera", "microphone"],
       viewport: VIEWPORT,
-      ...(hasAuthState ? { storageState: botConfig.AUTH_STATE_PATH } : {}),
+      ...(storageState ? { storageState } : {}),
     });
 
     await installPcTap(this.context);
 
     this.page = await this.context.newPage();
-    console.log("[Bot] Browser launched");
+  }
+
+  private async fallBackToGuestIfSignedOut(): Promise<void> {
+    if (!this.hasAuthState || !this.context) return;
+    const session = await checkGoogleSession(this.context);
+    console.log(`[Bot] Google session: ${session}`);
+    if (session !== "signed_out") return;
+
+    this.loginExpired = true;
+    console.warn("[Bot] Google login has expired, joining as a guest");
+    await this.context.close();
+    await this.openContext();
   }
 
   private async validateMeeting(): Promise<void> {
@@ -143,6 +172,7 @@ class MeetBot {
 
     for (let attempt = 1; attempt <= TIMEOUTS.MAX_JOIN_ATTEMPTS; attempt++) {
       await this.dismissOverlays(page);
+      await this.continueAsGuest(page);
       await this.muteMediaControls(page);
       await this.fillNameInput(page);
 
@@ -162,11 +192,23 @@ class MeetBot {
 
   private async dismissOverlays(page: Page): Promise<void> {
     for (const label of MEET_SELECTORS.DISMISS_BUTTONS) {
-      const button = page.getByRole("button", { name: label });
+      const button = page.getByRole("button", { name: label, exact: true }).first();
       if (await button.isVisible({ timeout: 500 }).catch(() => false)) {
         await button.click();
         console.log(`[Bot] Dismissed overlay: "${label}"`);
       }
+    }
+  }
+
+  private async continueAsGuest(page: Page): Promise<void> {
+    const button = page.getByRole("button", { name: MEET_SELECTORS.GUEST_BUTTON });
+    if (await button.isVisible({ timeout: 500 }).catch(() => false)) {
+      await button.click();
+      console.log("[Bot] Continuing as guest");
+      await page
+        .locator(MEET_SELECTORS.NAME_INPUT)
+        .waitFor({ state: "visible", timeout: TIMEOUTS.GUEST_NAME_WAIT })
+        .catch(() => console.warn("[Bot] Guest name field did not appear"));
     }
   }
 
@@ -204,7 +246,8 @@ class MeetBot {
   private async clickJoinButton(page: Page): Promise<boolean> {
     for (const label of MEET_SELECTORS.JOIN_BUTTONS) {
       const button = page.getByRole("button", { name: label, exact: true });
-      if (await button.isVisible({ timeout: 500 }).catch(() => false)) {
+      const isVisible = await button.isVisible().catch(() => false);
+      if (isVisible && (await button.isEnabled().catch(() => false))) {
         await button.click();
         return true;
       }
@@ -219,12 +262,9 @@ class MeetBot {
     const deadline = Date.now() + TIMEOUTS.ADMISSION_TIMEOUT;
 
     while (Date.now() < deadline) {
-      for (const selector of MEET_SELECTORS.IN_MEETING_INDICATORS) {
-        const el = page.locator(selector).first();
-        if (await el.isVisible({ timeout: 500 }).catch(() => false)) {
-          this.reportStatus("admitted");
-          return;
-        }
+      if (!(await this.isInLobby(page)) && (await this.hasMeetingControls(page))) {
+        this.reportStatus("admitted");
+        return;
       }
 
       const bodyText = await page.textContent("body");
@@ -238,6 +278,22 @@ class MeetBot {
     }
 
     throw new Error("Admission timed out after 5 minutes");
+  }
+
+  private async isInLobby(page: Page): Promise<boolean> {
+    return page
+      .getByText(MEET_SELECTORS.WAITING_TEXT)
+      .first()
+      .isVisible()
+      .catch(() => false);
+  }
+
+  private async hasMeetingControls(page: Page): Promise<boolean> {
+    for (const selector of MEET_SELECTORS.IN_MEETING_INDICATORS) {
+      const isVisible = await page.locator(selector).first().isVisible().catch(() => false);
+      if (isVisible) return true;
+    }
+    return false;
   }
 
   private async startRecording(): Promise<void> {

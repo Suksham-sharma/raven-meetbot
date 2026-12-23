@@ -55,7 +55,9 @@ export function JoinMeetingDialog({
     }
   }
 
-  const latest = status.data?.timeline?.slice(-1)[0]?.state;
+  const last = status.data?.timeline?.at(-1);
+  const latest = last?.state;
+  const failed = latest === "error" || latest === "kicked" || latest === "timeout";
 
   return (
     <Dialog
@@ -98,11 +100,12 @@ export function JoinMeetingDialog({
         <div className="flex flex-col gap-4">
           <div>
             <p className="text-[14.5px] text-ink-1">
-              Raven is on its way in.
+              {failed ? "Raven couldn't join this call." : "Raven is on its way in."}
             </p>
             <p className="mt-1 text-[13px] text-ink-3">
-              {status.data?.status ?? "queued"}
-              {latest ? ` · ${latest}` : ""}
+              {failed
+                ? (last?.reason ?? "Try sending it again.")
+                : `${status.data?.status ?? "queued"}${latest ? ` · ${latest}` : ""}`}
             </p>
           </div>
 

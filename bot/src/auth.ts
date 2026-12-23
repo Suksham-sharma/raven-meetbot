@@ -1,11 +1,17 @@
 import { mkdir } from "fs/promises";
 import path from "path";
+import { setTimeout as sleep } from "timers/promises";
 import { chromium } from "playwright";
+import { checkGoogleSession } from "./services/googleSession";
 
 const AUTH_DIR = path.resolve(process.cwd(), ".auth");
 const PROFILE_DIR = path.join(AUTH_DIR, "profile");
 const STATE_PATH = path.join(AUTH_DIR, "state.json");
 const LOGIN_TIMEOUT_MS = 20 * 60_000;
+const POLL_INTERVAL_MS = 3000;
+const SETTLE_MS = 2000;
+const LOGIN_URL = "https://accounts.google.com/";
+const SIGNUP_URL = "https://accounts.google.com/signup";
 
 const main = async () => {
   await mkdir(AUTH_DIR, { recursive: true });
@@ -16,7 +22,7 @@ const main = async () => {
     args: ["--disable-blink-features=AutomationControlled", "--no-sandbox"],
   });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
-  await page.goto("https://accounts.google.com/");
+  await page.goto(process.argv.includes("signup") ? SIGNUP_URL : LOGIN_URL);
 
   console.log("");
   console.log("Sign in with the BOT's Google account in the opened window.");
@@ -25,22 +31,28 @@ const main = async () => {
 
   const deadline = Date.now() + LOGIN_TIMEOUT_MS;
   let loggedIn = false;
-  while (Date.now() < deadline) {
+  while (Date.now() < deadline && ctx.pages().length > 0) {
     const cookies = await ctx.cookies("https://google.com").catch(() => []);
-    if (cookies.some((c) => c.name === "SID")) {
+    const hasLoginCookie = cookies.some((c) => c.name === "SID");
+    if (hasLoginCookie && (await checkGoogleSession(ctx)) === "signed_in") {
       loggedIn = true;
       break;
     }
-    await page.waitForTimeout(3000).catch(() => undefined);
+    await sleep(POLL_INTERVAL_MS);
   }
 
   if (!loggedIn) {
-    console.error("Timed out waiting for login (20 min). Re-run `pnpm auth`.");
+    const windowClosed = ctx.pages().length === 0;
+    console.error(
+      windowClosed
+        ? "The window was closed before login finished. Re-run `pnpm auth`."
+        : "Timed out waiting for login (20 min). Re-run `pnpm auth`."
+    );
     await ctx.close();
     process.exit(1);
   }
 
-  await page.waitForTimeout(2000).catch(() => undefined);
+  await sleep(SETTLE_MS);
   await ctx.storageState({ path: STATE_PATH });
   await ctx.close();
 
