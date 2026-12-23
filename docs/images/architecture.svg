@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1268 612" role="img" aria-labelledby="title" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"><title id="title">How Raven works during a call, after it, and when you ask a question</title><defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#7d8776"/></marker><marker id="g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M1 1 9 5 1 9z" fill="#2f4a22"/></marker></defs><rect width="1268" height="612" rx="20" fill="#faf8f2"/><rect x="16" y="28" width="1236" height="166" rx="16" fill="#f3f0e7"/>
+<text x="36" y="54" font-size="14" fill="#2f4a22" font-weight="600" text-anchor="start" >During the call</text>
+<rect x="16" y="228" width="1236" height="166" rx="16" fill="#f3f0e7"/>
+<text x="36" y="254" font-size="14" fill="#2f4a22" font-weight="600" text-anchor="start" >After the call</text>
+<rect x="16" y="428" width="1236" height="166" rx="16" fill="#f3f0e7"/>
+<text x="36" y="454" font-size="14" fill="#2f4a22" font-weight="600" text-anchor="start" >Any time</text>
+<rect x="36" y="74" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="52" y="103" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Google Meet</text>
+<text x="52" y="125" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >The call itself</text>
+<rect x="284" y="74" width="204" height="92" rx="12" fill="#e6eee0" stroke="#2f4a22" stroke-width="1.6"/>
+<text x="300" y="103" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Bot</text>
+<text x="300" y="125" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Records, listens for</text>
+<text x="300" y="144" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >“Hey Raven”, speaks</text>
+<rect x="532" y="74" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="548" y="103" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Orchestrator</text>
+<text x="548" y="125" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Starts one bot</text>
+<text x="548" y="144" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >container per call</text>
+<rect x="780" y="74" width="204" height="92" rx="12" fill="#e6eee0" stroke="#2f4a22" stroke-width="1.6"/>
+<text x="796" y="103" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Agent worker</text>
+<text x="796" y="125" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Answers questions,</text>
+<text x="796" y="144" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >finds notes live</text>
+<path d="M244 120.0H279" fill="none" stroke="#2f4a22" stroke-width="1.8" marker-end="url(#g)" marker-start="url(#g)"/>
+<path d="M492 120.0H527" fill="none" stroke="#2f4a22" stroke-width="1.8" marker-end="url(#g)" marker-start="url(#g)"/>
+<path d="M740 120.0H775" fill="none" stroke="#2f4a22" stroke-width="1.8" marker-end="url(#g)" marker-start="url(#g)"/>
+<text x="1028" y="108" font-size="13.5" fill="#2f4a22" font-weight="600" text-anchor="start" >Green is the live path.</text>
+<text x="1028" y="129" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >A question goes right,</text>
+<text x="1028" y="148" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >the answer comes back.</text>
+<rect x="36" y="274" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="52" y="303" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Artifact store</text>
+<text x="52" y="325" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Recording, transcript,</text>
+<text x="52" y="344" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >speaker timeline</text>
+<rect x="284" y="274" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="300" y="303" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Media worker</text>
+<text x="300" y="325" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Seekable video, and</text>
+<text x="300" y="344" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >who said what</text>
+<rect x="532" y="274" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="548" y="303" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Memory worker</text>
+<text x="548" y="325" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Decisions, to-dos,</text>
+<text x="548" y="344" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >searchable passages</text>
+<rect x="780" y="274" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="796" y="303" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Postgres + pgvector</text>
+<text x="796" y="325" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Everything Raven</text>
+<text x="796" y="344" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >remembers</text>
+<rect x="1028" y="274" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="1044" y="303" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Drafted actions</text>
+<text x="1044" y="325" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Linear and Slack, sent</text>
+<text x="1044" y="344" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >after you approve</text>
+<path d="M244 320.0H279" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" />
+<path d="M492 320.0H527" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" />
+<path d="M740 320.0H775" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" />
+<path d="M988 320.0H1023" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" />
+<path d="M324 170V203Q324 211 316 211H208Q200 211 200 219V269" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" />
+<path d="M882.0 270V171" fill="none" stroke="#2f4a22" stroke-width="1.8" marker-end="url(#g)" />
+<rect x="36" y="474" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="52" y="503" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Web app</text>
+<text x="52" y="525" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Meetings, search,</text>
+<text x="52" y="544" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >approvals</text>
+<rect x="284" y="474" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="300" y="503" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >API</text>
+<text x="300" y="525" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Sign-in, and every</text>
+<text x="300" y="544" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >read is per user</text>
+<rect x="532" y="474" width="452" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="548" y="503" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Ask loop</text>
+<text x="548" y="525" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Searches, reads and answers with a quote.</text>
+<text x="548" y="544" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Refuses when no meeting has the answer.</text>
+<rect x="1028" y="474" width="204" height="92" rx="12" fill="#ffffff" stroke="#d5d3c6" stroke-width="1.2"/>
+<text x="1044" y="503" font-size="15.5" fill="#23291f" font-weight="600" text-anchor="start" >Cited answer</text>
+<text x="1044" y="525" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >Opens the recording</text>
+<text x="1044" y="544" font-size="13" fill="#5d6457" font-weight="400" text-anchor="start" >at that second</text>
+<path d="M244 520.0H279" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" />
+<path d="M492 520.0H527" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" />
+<path d="M988 520.0H1023" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" />
+<path d="M882.0 371V469" fill="none" stroke="#7d8776" stroke-width="1.8" marker-end="url(#a)" /></svg>

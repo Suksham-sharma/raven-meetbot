@@ -1,6 +1,6 @@
 # Raven
 
-A meeting bot that joins your Google Meet calls, records and transcribes them, remembers what was said, and can answer questions about them later — with citations that link back to the exact second in the recording.
+A meeting bot that joins your Google Meet calls, records and transcribes them, remembers what was said, and can answer questions about them later — with citations that link back to the exact second in the recording. During a call you can say "Hey Raven, what did we decide?" and it answers out loud or in the Meet chat.
 
 It is built as three small services plus a retrieval/agent layer:
 
@@ -10,65 +10,36 @@ It is built as three small services plus a retrieval/agent layer:
 
 The interesting problems here aren't the CRUD — they're capturing per-speaker audio from a black-box SFU, turning messy transcripts into grounded structured memory, and answering questions in a way that cites its evidence or refuses. Those are written up in [Design decisions](#design-decisions) below.
 
-![A meeting in Raven, with its summary, chapters and the Ask box](docs/images/meeting.png)
+![Raven's home page, with recent meetings, the Ask box and open follow-ups](docs/images/home.png)
 
 ---
 
 ## Screenshots
 
-These use the sample meetings in [`eval/seeds/`](eval/seeds).
+The app shots use the sample meetings in [`eval/seeds/`](eval/seeds), with drawn thumbnails because those meetings have no video. The Meet chat comes from a scripted test call.
 
-**Ask a question and get the moment it was said**
-
-![An answer in Raven with a citation opened to show the quote](docs/images/ask.png)
-
-**Approve a Linear issue or Slack recap before it goes out**
-
-![Actions Raven drafted from a meeting, each waiting for approval](docs/images/approvals.png)
-
-**Home, with recent meetings and open follow-ups**
-
-![The Raven home page](docs/images/home.png)
-
-**Landing page**
-
-![The Raven landing page](docs/images/landing.png)
+<table>
+<tr>
+<td width="50%" valign="top"><b>Choose how Raven takes part</b><br><br><img src="docs/images/join.png" alt="The join dialog: stay quiet, answer out loud or answer in chat, and post notes in the Meet chat"></td>
+<td width="50%" valign="top"><b>Notes and a summary, posted in the call</b><br><br><img src="docs/images/meet-chat.png" alt="To-dos and a call summary that Raven posted in the Google Meet chat"></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><b>Ask, and get the moment it was said</b><br><br><img src="docs/images/ask.png" alt="An answer about pgvector that cites Sarah at 5:24"></td>
+<td width="50%" valign="top"><b>Approve anything before it is sent</b><br><br><img src="docs/images/approvals.png" alt="Linear issues Raven drafted from a meeting, each waiting for approval"></td>
+</tr>
+</table>
 
 ---
 
 ## How it fits together
 
-A meeting moves through the system in two passes. **Capture:** the API dispatches a bot, which joins the call, records it, and stores the artifacts. **Post-processing:** four workers turn those artifacts into searchable memory, one hop at a time. Questions run separately, back over that memory.
+![Three rows: during the call, after the call, and any time](docs/images/architecture.svg)
 
-```mermaid
-flowchart TB
-    J([POST /join-meet]) --> API[api-server]
-    API -->|gmeet-bot queue| ORCH[orchestrator]
-    ORCH -->|spawns 1 container per meeting| BOT[bot<br/>Playwright + Chromium]
-    BOT -->|uploads recording · transcript · speaker timeline| R2[(R2 / local disk)]
-    ORCH -->|diarize queue · on bot exit| DIA
+**During the call**, the orchestrator runs one bot container per meeting. When someone says "Hey Raven", the bot passes the question on, the agent worker answers it from past meetings and the current one, and the bot speaks the reply or posts it.
 
-    ORCH -->|transcode queue · on bot exit| TRA
+**After the call**, the recording is made seekable, speakers get their real names, and the memory worker stores decisions, to-dos and searchable passages. The agent worker then drafts Linear issues and a Slack recap.
 
-    subgraph media [media-worker · ffmpeg image]
-        direction LR
-        TRA[transcode<br/>webm to seekable mp4<br/>+ poster + HLS ladder]
-        DIA[diarize<br/>batch transcribe<br/>+ real-name merge]
-    end
-
-    subgraph apiw [api-server workers]
-        direction LR
-        MEM[memory<br/>extract · chunk · embed] --> AGT[agent<br/>propose Linear / Slack]
-    end
-
-    DIA --> MEM
-
-    R2 -.reads artifacts.-> DIA
-    MEM --> PG[(Postgres<br/>+ pgvector)]
-
-    ASK([POST /ask]) --> LOOP[agentic retrieval loop] --> PG
-    PG -->|grounded answer + cited clips| ASK
-```
+**Any time**, `/ask` searches that memory and answers with a quote you can play.
 
 Redis backs every queue; Postgres with pgvector holds the memory. Each stage is its own queue drained by its own worker process, and a meeting is handed from one to the next as each finishes.
 
@@ -85,6 +56,7 @@ Joins a meeting using a saved, signed-in Google session, then:
 - **Records** the call with `getDisplayMedia`, compositing every participant's audio into one stream via the Web Audio API.
 - **Live-transcribes** that mixed stream through Deepgram over a single WebSocket.
 - **Tracks the speaker timeline** — see [the audio problem](#per-participant-audio-is-impossible-on-meet) for why this is its own subsystem rather than a diarization flag.
+- **Answers "Hey Raven"** when you turn it on, by voice or in the Meet chat, and can post decisions and to-dos as they happen. It is off by default, because anyone in the call can then ask about your past meetings. See [docs/decisions.md](docs/decisions.md) D8.
 - **Uploads** the `.webm`, transcript, and speaker timeline to Cloudflare R2 (S3-compatible), falling back to local disk when R2 isn't configured.
 
 Runs headed inside Xvfb in Docker (headless Chromium gets Google's "you can't join this call" wall).
@@ -98,7 +70,7 @@ Consumes the `gmeet-bot` queue and spawns one `meet-bot:latest` container per me
 The single REST surface, plus the two domain workers:
 
 - **`memory` worker** ([ingestMeeting.ts](api-server/src/domain/ingest/ingestMeeting.ts)) — extracts a minimal universal spine (decisions, action items, chapters, summary, a soft meeting-type label) via OpenAI structured outputs, chunks the transcript by speaker turn, embeds the chunks, and writes everything in one idempotent transaction. A hallucination guard drops any decision/action whose evidence quote isn't a literal substring of the transcript.
-- **`agent` worker** — proposes external actions (a Linear issue per action item, a templated Slack recap) into an `agent_actions` ledger with status `proposed`. Nothing fires until a human approves it.
+- **`agent` worker** — answers questions asked during a call, and proposes external actions (a Linear issue per action item, a templated Slack recap) into an `agent_actions` ledger with status `proposed`. Nothing fires until a human approves it.
 
 Retrieval lives here too: [hybridSearch.ts](api-server/src/domain/search/hybridSearch.ts) fuses pgvector cosine search and Postgres full-text search with Reciprocal Rank Fusion in a single SQL query, and [ask.ts](api-server/src/domain/agent/ask.ts) runs the agentic answer loop.
 
@@ -209,7 +181,7 @@ curl -X POST localhost:3000/api/v1/auth/register \
 # Send the bot into a meeting
 curl -X POST localhost:3000/api/v1/join-meet \
   -H 'content-type: application/json' -b cookies.txt \
-  -d '{"url":"https://meet.google.com/xxx-xxxx-xxx"}'
+  -d '{"url":"https://meet.google.com/xxx-xxxx-xxx","replies":"voice","liveNotes":true}'
 
 # Later, ask about your meetings
 curl -X POST localhost:3000/api/v1/ask \
@@ -240,7 +212,7 @@ Accounts start on the `free` plan, which allows `FREE_MEETING_LIMIT` meetings (d
 | `POST` | `/auth/register` · `/auth/login` · `/auth/logout` | Session lifecycle |
 | `GET`  | `/auth/google` · `/auth/google/signin/callback` | Sign in with Google |
 | `GET`  | `/auth/me` | Current user and meeting usage |
-| `POST` | `/join-meet` | Dispatch a bot to a meeting URL |
+| `POST` | `/join-meet` | Dispatch a bot to a meeting URL. Optional: `title`, `replies` (`voice` or `chat`), `liveNotes` |
 | `GET`  | `/bots` · `/bots/:jobId/status` | Your bot jobs (owner-scoped) |
 | `POST` | `/ask` | Agentic Q&A over your meetings |
 | `GET`  | `/meetings/:id/actions` | Proposed actions for a meeting |
@@ -330,6 +302,7 @@ docs/decisions.md     architecture decisions and the reasoning behind them
 - Batch diarization with real-name merge.
 - Memory ingest, hybrid retrieval, and the agentic `/ask` loop with citations, all under eval.
 - JWT auth with per-user meeting isolation, proven with an HTTP isolation test.
+- "Hey Raven" by voice and in chat, live notes and an on-request summary, on test calls.
 
 **Built but not yet exercised end-to-end**
 
